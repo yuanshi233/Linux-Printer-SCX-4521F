@@ -1,0 +1,15 @@
+﻿__pycache__/
+*.pyc
+*.o
+*.so
+*.a
+build/
+dist/
+*.log
+*.tmp
+.env
+.DS_Store
+Thumbs.db
+*.bak
+*.swp
+*~

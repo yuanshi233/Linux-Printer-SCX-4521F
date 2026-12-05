@@ -1,0 +1,501 @@
+﻿# OneCloud Printer — 完整项目实施计划（中文版）
+
+> 英文版：[PLAN.md](PLAN.md)
+
+**项目目标**：将 Samsung SCX-4521F 通过 USB 接入 Armbian 玩客云，改造成一台能够自动启动、无人值守、局域网打印、局域网扫描的完整网络多功能打印服务器。
+
+**当前状态**：规划阶段，无可用代码。
+
+**架构确认**（Phase 0 真机检测）：armhf / ARMv7（32 位），非 ARM64。
+
+---
+
+## A. 项目整体架构
+
+玩客云（OneCloud）运行 Armbian（Debian 12 Bookworm），通过 USB 连接 Samsung SCX-4521F 多功能一体机，通过 eth0 连接局域网。
+
+```
+┌─────────────────────────────────────────────┐
+│           玩客云 OneCloud (armhf)            │
+│                                             │
+│  ┌──────────┐  ┌──────────┐  ┌───────────┐  │
+│  │ printer  │  │   scan   │  │ diagnose  │  │
+│  │ service  │  │ service  │  │ service   │  │
+│  └────┬─────┘  └────┬─────┘  └─────┬─────┘  │
+│       │             │              │        │
+│  ┌────┴─────┐  ┌────┴─────┐  ┌─────┴─────┐  │
+│  │  CUPS    │  │  SANE    │  │  报告生成  │  │
+│  │ + SpliX  │  │ + AirSane│  │  状态记录  │  │
+│  └────┬─────┘  └────┬─────┘  └───────────┘  │
+│       │              │                      │
+│       └──────┬───────┘                      │
+│         ┌────┴────┐                         │
+│         │  USB    │                         │
+│         │ SCX-4521F                         │
+│         └─────────┘                         │
+│                                             │
+│  ┌──────────────────────────────────────┐   │
+│  │         eth0 (局域网)                 │   │
+│  └──────────────────────────────────────┘   │
+└─────────────────────────────────────────────┘
+```
+
+## B. 技术选型及理由
+
+| 组件 | 选型 | 理由 |
+|---|---|---|
+| 操作系统 | Armbian 25.11 (Debian 12) | Phase 0 已确认 |
+| 架构 | armhf / ARMv7 | Phase 0 真机检测确认 |
+| 打印框架 | CUPS | Debian 原生包，低内存占用 |
+| 打印驱动 | SpliX（首选候选） | SCX-4521F 在支持列表中，状态 Untested |
+| 备选驱动 | foo2zjs | 独立备选路径 |
+| 扫描框架 | SANE | Debian 原生包 |
+| 扫描后端 | xerox_mfp（首选研究） | 社区讨论中较活跃的 MFP 后端 |
+| 备选后端 | Samsung 历史驱动 | 独立备选研究 |
+| 网络扫描 | AirSane（优先研究） | eSCL/AirScan/mDNS 兼容 |
+| 备选网络扫描 | saned | SANE 原生网络 |
+| 服务发现 | Avahi/mDNS | CUPS 和 AirSane 都依赖 |
+| init 系统 | systemd | Armbian 原生 |
+
+## C. 打印驱动可行性分析
+
+### SpliX
+
+- SCX-4521F 在 SpliX 项目支持列表中列出
+- **官方状态：Untested**
+- SpliX 定位为**首选候选驱动**，不是已验证驱动
+- 上游项目疑似停止活跃维护，作为维护风险记录
+- 需在 Phase 2 核查：PPD 文件、cupsFilter 依赖、ARMv7 编译可行性、GPL-2.0 许可证合规
+- 需真机验证 USB 识别和实际打印
+
+### foo2zjs
+
+- 独立备选研究路径
+- GPL-2.0 许可
+- 需确认是否支持 SCX-4521F 所用打印机语言
+
+### 不确定项
+
+- SCX-4521F 的 USB ID 04e8:3419 在 Phase 0 中未验证（打印机未接入）
+- SpliX PPD 在 armhf 上的实际编译和运行未测试
+- 实际打印质量、速度、纸张处理均未测试
+
+## D. 扫描驱动可行性分析
+
+### SANE xerox_mfp（首选研究后端）
+
+- 社区讨论中较活跃的 MFP 后端
+- SCX-4521F 的 04e8:3419 在 SANE 资料中状态为 **Untested**
+- 不得未经证据认定存在可直接使用的独立 samsung 后端
+
+### Samsung 历史驱动（独立备选研究）
+
+- 作为独立备选路径保留
+- 需单独调查其许可证和 ARMv7 兼容性
+
+### 扫描验证分级
+
+| 级别 | 验证内容 | 状态 |
+|---|---|---|
+| 1 | USB 探测（lsusb 确认 04e8:3419） | NOT_TESTED |
+| 2 | SANE 设备枚举（scanimage -L） | NOT_TESTED |
+| 3 | 实际扫描（scanimage） | NOT_TESTED |
+| 4 | ADF 扫描（scanadf 或等效） | NOT_TESTED |
+
+**不变量**：
+- USB 识别成功 ≠ 扫描成功
+- SANE 枚举成功 ≠ 实际扫描成功
+- 实际扫描成功 ≠ ADF 扫描成功
+
+## E. ARM 兼容性分析
+
+- Phase 0 已确认：armhf / ARMv7（32 位），双核 Cortex-A5
+- 所有构建脚本需按 armv7hf 编译
+- 不假定 aarch64 可用
+- 内存 981 MiB：CUPS + SANE + Avahi 可运行，但需限制并发
+- 存储 5.5 GB 可用：足够安装软件和保留日志/报告
+- 不使用 Docker
+
+## F. 无人值守自启动设计
+
+### systemd 服务拆分
+
+| 服务 | 用途 | 独立性 |
+|---|---|---|
+| onecloud-printer.service | 打印服务 | 不依赖 scan/diagnose |
+| onecloud-scan.service | 扫描服务 | 不依赖 printer/diagnose |
+| onecloud-diagnose.service | 诊断服务 | 不依赖 printer/scan |
+
+- 三个服务互不构成成功启动的前置依赖
+- 诊断服务失败不能阻塞打印和扫描
+- 任何服务失败保留日志和状态
+
+### udev 热插拔检测
+
+- 使用 udev 规则检测 USB 设备接入
+- USB 设备延迟接入自动触发服务启动
+- USB 等待时间默认 180 秒，写入配置文件可调
+
+### 重试策略
+
+- 有限次数重试 + 指数退避
+- 不允许无限重试或无限重启
+- 重试上限和退避间隔写入配置文件
+
+### 安全默认值
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| AUTO_PRINT_TEST | 0 | 禁止自动打印测试页 |
+| AUTO_SCAN_TEST | 0 | 禁止自动扫描 |
+| AUTO_ADF_TEST | 0 | 禁止自动 ADF 进纸 |
+| USB_WAIT_TIMEOUT | 180 | USB 设备等待秒数 |
+
+真实打印和扫描仅作为人工授权测试。
+
+## G. 离线测试设计
+
+### 诊断状态机
+
+七种状态分别定义：
+
+| 状态 | 定义 |
+|---|---|
+| NOT_TESTED | 尚未执行检测 |
+| DETECTED | 设备/组件被探测到（不等于 PASS） |
+| PASS | 真机检测通过 |
+| FAIL | 真机检测失败 |
+| SKIPPED | 按配置或前置依赖被跳过 |
+| SIMULATED | 仅模拟环境通过（不等于真机 PASS） |
+| INCOMPLETE | 检测或报告写入未完成 |
+
+**不变量**：
+- DETECTED ≠ PASS
+- SIMULATED ≠ 真机 PASS
+- USB 识别 ≠ 扫描成功
+- CUPS 启动 ≠ 客户端打印成功
+
+每个检测项目独立记录状态，不合并。
+
+### 报告保护机制
+
+- 写入流程：`tmp → fsync(file) → rename → fsync(directory)`
+- 新报告生成失败时，上一份完整报告保留不动
+- 每次开机检查上一次报告是否完整
+- 未完成报告标记 `INCOMPLETE`，不得改写为 `PASS`
+- 报告字段：唯一编号（UUID）、ISO 时间戳、boot_id、软件版本
+
+### 报告目录
+
+| 路径 | 用途 |
+|---|---|
+| /var/log/onecloud-printer/ | 运行日志（logrotate 轮转） |
+| /var/lib/onecloud-printer/reports/ | 现场测试报告 |
+| /var/lib/onecloud-printer/status.json | 运行状态（原子写入） |
+| /var/lib/onecloud-printer/backup/ | 配置备份 |
+
+### 备份与回滚
+
+- 备份目录：`/var/lib/onecloud-printer/backup/`
+- 备份内容：部署前配置文件、dpkg 软件包状态快照、备份时间戳、SHA-256 校验清单
+- SHA-256 清单至少记录：文件相对路径、文件大小、SHA-256 值
+- 恢复前验证清单；校验失败时停止自动恢复、保留原始备份、生成错误报告
+- 卸载前先执行一次完整备份
+- 只停止/删除本项目创建的服务和文件，不卸载系统已有的 CUPS、SANE、Avahi
+- 不得将唯一备份放在卸载时会被删除的项目安装目录中
+- 卸载结束后输出卸载报告和恢复报告
+
+## H. 真机现场测试设计
+
+- 用户将玩客云带到 SCX-4521F 旁边
+- 只需插入电源、USB 和网线
+- 设备自动启动、检测并保存报告到 `/var/lib/onecloud-printer/reports/`
+- 用户带回玩客云后读取报告离线分析
+- 无需 SSH、显示器、键盘或互联网
+
+### 现场测试安全性
+
+- 默认 `AUTO_PRINT_TEST=0` / `AUTO_SCAN_TEST=0` / `AUTO_ADF_TEST=0`
+- 禁止自动打印测试页、禁止自动扫描、禁止自动 ADF 进纸
+
+## I. 项目目录结构
+
+```
+Linux-Printer-SCX-4521F/
+├── README.md                      # 英文主 README
+├── README.zh-CN.md                # 中文 README
+├── LICENSE                        # MIT
+├── THIRD-PARTY-NOTICES.md         # 第三方许可声明
+├── .gitignore
+├── licenses/                      # 第三方许可原文
+│   └── README.md
+├── docs/
+│   ├── plan.txt                   # 原始需求文档（保留原样）
+│   ├── PLAN.md                    # 英文完整实施计划
+│   ├── PLAN.zh-CN.md              # 中文完整实施计划
+│   ├── hardware-report.md         # Phase 0 硬件检测报告
+│   ├── acceptance-checklist.md    # 验收清单
+│   └── risk-register.md           # 风险登记
+├── install/                       # Phase 1 后创建
+├── config/                        # Phase 1 后创建
+├── src/                           # Phase 2 后创建
+├── test/                          # Phase 1 后创建
+```
+
+## J. 分阶段开发任务
+
+### Phase 0：环境调查（已完成）
+
+- [x] CPU 架构确认：armhf / ARMv7
+- [x] 内存确认：981 MiB
+- [x] 存储确认：6.9 GB eMMC，5.5 GB available
+- [x] USB 控制器确认：2× dwc2
+- [x] Armbian 版本确认：25.11.0-trunk bookworm
+- [x] 内核版本确认：6.12.43-current-meson
+- [x] 网络接口确认：eth0 UP
+- [ ] USB 打印机识别（需连接 SCX-4521F）
+
+**产物**：docs/hardware-report.md（已生成）
+
+### Phase 1：项目基础架构
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| 创建目录结构 | 项目骨架 | src/, config/, install/, test/ | mkdir | Phase 0 | 目录检查 | 目录存在 | 重新创建 |
+| systemd 服务定义 | 开机自启 | install/*.service | systemd unit | 目录结构 | systemctl verify | 3 个服务文件 | 修正语法 |
+| udev 规则 | USB 热插拔 | install/*.rules | udev | systemd | udevadm test | 规则可解析 | 修正规则 |
+| 配置文件模板 | 可配置参数 | config/*.conf | bash/shell | 目录结构 | 语法检查 | 配置可解析 | 修正格式 |
+| 日志和报告框架 | 持久化 | src/*.sh | bash, fsync | 配置文件 | 离线执行 | 报告可写入 | 修正路径/权限 |
+| 一键安装脚本 | 部署 | install/install.sh | bash, systemctl | 全部 above | 干净环境安装 | 服务启动 | 回滚脚本 |
+
+### Phase 2：打印驱动
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| SpliX 编译 | 获取 armhf 驱动 | src/splix/ | GCC, make | Phase 1 | 编译成功 | 产出 .so | 尝试 foo2zjs |
+| PPD 配置 | CUPS 队列 | config/*.ppd | PPD | SpliX 编译 | lpadmin | 队列创建成功 | 查找备选 PPD |
+| USB 识别 | 确认设备 | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 出现 | 重新连接 |
+| CUPS 队列 | 打印队列 | src/cups-setup.sh | lpadmin | USB 识别 + PPD | lpstat | 队列存在 | 手动调试 |
+| 打印测试 | 确认打印 | src/print-test.sh | lp | CUPS 队列 | 打印测试页 | 纸张输出 | 检查 SpliX 日志 |
+
+### Phase 3：网络打印
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| Avahi 安装 | mDNS 发现 | config/avahi/ | avahi-daemon | Phase 2 | systemctl status | 服务运行 | 检查配置 |
+| AirPrint 声明 | iOS/macOS 兼容 | config/avahi/*.service | mDNS | Avahi 运行 | dns-sd 查询 | 服务可发现 | 修正配置 |
+| IPP 确认 | 网络打印 | config/cups/ | IPP | CUPS 运行 | ipptool | 打印可执行 | 修正 CUPS 配置 |
+| 客户端验证 | 多平台 | test/client-test.sh | 各客户端 | Phase 2+3 | 实际打印 | 各平台成功 | 记录失败平台 |
+
+**客户端验收标准**：
+- Windows：通过 IPP 或 mDNS 发现打印机并成功打印
+- Android（Mopria）：通过 mDNS 发现打印机并成功打印
+- iOS/macOS（AirPrint）：通过 mDNS 发现打印机并成功打印
+- Linux：通过 IPP 直接连接打印机并成功打印
+
+### Phase 4：扫描驱动
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| SANE 安装 | 扫描框架 | config/sane/ | apt install | Phase 1 | scanimage -L | 后端加载 | 检查依赖 |
+| xerox_mfp 研究 | 后端配置 | src/sane-research.md | SANE docs | SANE 安装 | 文档查阅 | 配置方法明确 | 记录发现 |
+| USB 扫描探测 | 确认扫描 | src/scan-detect.sh | sane-find-scanner | USB 识别 | sane-find-scanner | 扫描仪出现 | 检查 USB |
+| SANE 枚举 | 设备枚举 | src/scan-detect.sh | scanimage -L | SANE 安装 | scanimage -L | 设备列表非空 | 检查后端配置 |
+| 实际扫描 | 平板扫描 | src/scan-flat.sh | scanimage | SANE 枚举 | scanimage | 图像文件生成 | 检查后端日志 |
+| ADF 扫描 | 自动进纸 | src/scan-adf.sh | scanadf 或等效 | 实际扫描 | scanadf | 多页文件生成 | 检查 ADF 状态 |
+
+### Phase 5：网络扫描
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| AirSane 研究 | eSCL 方案 | src/airsane-research.md | AirSane docs | Phase 4 | 编译测试 | 服务启动 | 尝试 saned |
+| AirSane 编译 | 获取 armhf | src/airsane/ | GCC, make | Phase 4 | 编译成功 | 产出可执行文件 | 检查依赖 |
+| mDNS 声明 | 扫描发现 | config/avahi/ | mDNS | AirSane 运行 | dns-sd 查询 | 服务可发现 | 修正配置 |
+| saned 备选 | 网络扫描 | config/saned/ | saned | Phase 4 | scanimage -T | 远程扫描 | 记录限制 |
+| 多页 PDF | ADF 导出 | src/pdf-merge.sh | pdfunite/ImageMagick | ADF 扫描 | 合并测试 | PDF 文件生成 | 检查格式 |
+
+### Phase 6：真机自动化验收
+
+- 将玩客云带到 SCX-4521F 旁边
+- 只需插入电源、USB 和网线
+- 设备自动启动、检测并保存报告
+- 用户带回玩客云后读取报告
+- 所有检测项按 acceptance-checklist.md 验收
+
+### Phase 7：正式交付
+
+| 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
+|---|---|---|---|---|---|---|---|
+| 一键安装 | 用户部署 | install/install.sh | bash, systemctl | Phase 6 | 干净环境安装 | 全部服务运行 | 回滚 |
+| 一键卸载 | 安全移除 | install/uninstall.sh | bash, systemctl | Phase 6 | 干净环境卸载 | 无残留 | 手动清理 |
+| 开机自启 | 无需干预 | install/*.service | systemd | Phase 6 | systemctl is-enabled | enabled | 检查依赖 |
+| 完整诊断 | 故障定位 | src/diagnose.sh | bash, systemctl | Phase 1 | 离线执行 | 报告生成 | 检查路径 |
+| 中文文档 | 用户手册 | README.zh-CN.md | Markdown | Phase 7 | 链接检查 | 无死链 | 修正链接 |
+| 版本管理 | 可追溯 | CHANGELOG.md | Git | Phase 7 | git log | 提交可查 | 记录 |
+
+## K. 每阶段验收标准
+
+### Phase 0（已完成）
+
+- [x] CPU 架构确认（armhf）
+- [x] 内存确认（981 MiB）
+- [x] 存储确认（6.9 GB eMMC）
+- [x] USB 控制器确认（2× dwc2）
+- [x] Armbian 版本确认（25.11.0-trunk bookworm）
+- [x] 内核版本确认（6.12.43-current-meson）
+- [x] 网络接口确认（eth0 UP）
+- [ ] USB 打印机识别（需连接 SCX-4521F）
+
+### Phase 1
+
+- [ ] 目录结构存在
+- [ ] 3 个 systemd 服务文件可解析
+- [ ] udev 规则可解析
+- [ ] 配置文件模板可解析
+- [ ] 日志/报告目录可写入
+- [ ] 一键安装脚本在干净环境通过
+
+### Phase 2
+
+- [ ] USB 确认 04e8:3419
+- [ ] SpliX 在 armhf 上编译成功
+- [ ] PPD 配置成功
+- [ ] CUPS 队列创建成功
+- [ ] 测试页打印成功
+
+### Phase 3
+
+- [ ] Avahi 服务运行
+- [ ] Windows 客户端发现并打印成功
+- [ ] Android（Mopria）客户端发现并打印成功
+- [ ] iOS/macOS（AirPrint）客户端发现并打印成功
+- [ ] Linux 客户端发现并打印成功
+
+### Phase 4
+
+- [ ] SANE 安装成功
+- [ ] sane-find-scanner 识别扫描仪
+- [ ] scanimage -L 枚举设备
+- [ ] scanimage 实际扫描成功
+- [ ] ADF 多页扫描成功
+
+### Phase 5
+
+- [ ] AirSane 编译成功
+- [ ] mDNS 声明扫描服务
+- [ ] 客户端发现并扫描成功
+- [ ] saned 备选路径验证
+- [ ] 多页 PDF 合并成功
+
+### Phase 6
+
+- [ ] 玩客云自动启动
+- [ ] 无需 SSH 即可完成检测
+- [ ] 报告持久化到 /var/lib/onecloud-printer/reports/
+- [ ] 报告断电后仍然保留
+- [ ] 网络不可用时仍然能够执行硬件检测
+
+### Phase 7
+
+- [ ] 一键安装通过
+- [ ] 一键卸载通过
+- [ ] 开机自启通过
+- [ ] 完整诊断通过
+- [ ] 中文文档链接检查通过
+
+## L. 主要技术风险
+
+| 风险 | 严重程度 | 缓解措施 |
+|---|---|---|
+| SpliX 上游停止维护 | 中 | 记录版本、维护 fork 能力、调查 foo2zjs 备选 |
+| SCX-4521F 的 PPD 在 armhf 上不可用 | 高 | Phase 2 编译测试；备选 foo2zjs |
+| SANE xerox_mfp 对 04e8:3419 无支持 | 高 | Phase 4 调查；备选 Samsung 历史驱动 |
+| AirSane 在 armhf 上编译困难 | 中 | Phase 5 编译测试；备选 saned |
+| 内存不足以运行 CUPS + SANE | 中 | 限制并发、关闭不必要模块、监控内存 |
+| 存储空间不足 | 低 | 5.5 GB 可用，足够；监控磁盘 |
+| USB 设备延迟或不可靠 | 中 | udev 热插拔 + 180 秒等待 + 有限重试 |
+| 断电导致报告不完整 | 中 | 原子写入 + 断电后标 INCOMPLETE |
+
+## M. 需要用户提供的硬件信息
+
+以下信息已通过 Phase 0 真机检测确认，无需用户提供：
+
+- CPU 架构：armhf / ARMv7
+- 内存：981 MiB
+- 存储：6.9 GB eMMC，5.5 GB available
+- USB 控制器：2× dwc2
+- Armbian 版本：25.11.0-trunk bookworm
+- 内核版本：6.12.43-current-meson
+- 网络接口：eth0
+
+以下信息仍需用户提供或真机验证：
+
+- SCX-4521F 的 USB VID/PID 是否确认为 04e8:3419（需连接打印机后 lsusb 验证）
+- SCX-4521F 的扫描后端是否可用（需 Phase 4 真机测试）
+
+## N. 预估开发复杂度和依赖
+
+| Phase | 复杂度 | 主要依赖 |
+|---|---|---|
+| Phase 0 | 低（已完成） | 无 |
+| Phase 1 | 中 | systemd, bash |
+| Phase 2 | 高 | SpliX (GPL-2.0), CUPS, GCC |
+| Phase 3 | 中 | Avahi, CUPS |
+| Phase 4 | 高 | SANE, SANE backends, GCC |
+| Phase 5 | 中-高 | AirSane (GPL-3.0), Avahi, SANE |
+| Phase 6 | 低 | Phase 1-5 产物 |
+| Phase 7 | 中 | 全部 |
+
+总体复杂度：中等偏高。主要不确定性集中在 Phase 2（SpliX 编译和 PPD 可用性）和 Phase 4（SANE 后端兼容性）。
+
+## O. 最终交付物
+
+1. 完整开源项目仓库（GitHub 公开）
+2. 可复现构建的安装脚本
+3. 一键安装和一键卸载
+4. 开机自动启动的打印和扫描服务
+5. 局域网网络打印（Windows/Android/iOS/macOS/Linux）
+6. 局域网网络扫描（AirSane/saned）
+7. ADF 多页扫描和 PDF 合并
+8. 无人值守诊断报告系统
+9. 完整中文和英文文档
+10. 风险登记和验收清单
+11. 第三方许可证声明
+12. 版本管理（Git）
+
+---
+
+## 附注：事实边界
+
+本文档严格区分以下三类信息：
+
+### 已证实事实（Phase 0 真机检测确认）
+
+- CPU 架构：armhf / ARMv7（32 位）
+- CPU 型号：双核 Cortex-A5
+- 内存：981 MiB
+- 存储：6.9 GB eMMC，5.5 GB available
+- USB 控制器：2× dwc2
+- Armbian：25.11.0-trunk bookworm
+- 内核：6.12.43-current-meson
+- 设备：Xunlei OneCloud
+- CUPS/SANE/Avahi：均未安装
+- 打印机 USB：未接入（仅 root hub）
+
+### 推测信息（基于文档或社区讨论，未经真机验证）
+
+- SCX-4521F 的 USB ID 为 04e8:3419（候选值，需连接验证）
+- SpliX 支持 SCX-4521F（上游列为 Untested）
+- SANE xerox_mfp 可能支持 SCX-4521F（需真机测试）
+
+### 待真机验证事项
+
+- USB 打印机识别
+- SpliX 在 armhf 上的编译和运行
+- CUPS 队列创建和实际打印
+- SANE 设备枚举、实际扫描和 ADF 扫描
+- AirSane 网络扫描
+- 多平台客户端打印兼容性
+- 多页 PDF 合并
+- 断电重启后服务恢复
+- 报告持久化和断电保护

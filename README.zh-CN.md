@@ -1,0 +1,99 @@
+﻿# OneCloud Printer — 玩客云网络打印与扫描服务器
+
+> English version: [README.md](README.md)
+
+基于 Armbian 的玩客云（OneCloud）网络打印与扫描服务器，通过 USB 连接 Samsung SCX-4521F 多功能一体机。
+
+**当前状态**：规划阶段，无可用代码。
+
+---
+
+## 项目简介
+
+将 Samsung SCX-4521F 通过 USB 接入 Armbian 玩客云，改造成一台能够自动启动、无人值守、局域网打印、局域网扫描的完整网络多功能打印服务器。
+
+### 硬件
+
+| 组件 | 说明 |
+|---|---|
+| 主机 | 玩客云（Xunlei OneCloud） |
+| 架构 | armhf / ARMv7（32 位，Phase 0 已确认） |
+| 内存 | 981 MiB |
+| 存储 | 6.9 GB eMMC |
+| 操作系统 | Armbian 25.11.0-trunk bookworm（Debian 12） |
+| 内核 | 6.12.43-current-meson |
+| 打印机 | Samsung SCX-4521F（黑白激光 MFP，含 ADF） |
+| USB 连接 | USB → SCX-4521F |
+| 网络连接 | eth0 → 局域网 |
+
+### 功能目标
+
+- 手机网络打印（Mopria/AirPrint）
+- Windows 网络打印
+- macOS 网络打印
+- Linux 网络打印
+- 网络扫描（AirSane/saned）
+- 平板扫描
+- ADF 自动进纸扫描
+- 多页扫描并合并 PDF
+- 无人值守诊断报告
+
+### 关键约束
+
+- **无人值守真机测试**：现场无 SSH、无显示器、无键盘；设备自动启动、检测并生成报告
+- **默认禁止自动打印/扫描/ADF 进纸**（`AUTO_PRINT_TEST=0` / `AUTO_SCAN_TEST=0` / `AUTO_ADF_TEST=0`）
+- **架构已确认为 armhf**（非 ARM64）
+- **不使用 Docker**
+
+## 路线图
+
+| Phase | 内容 | 状态 |
+|---|---|---|
+| Phase 0 | 环境调查（硬件检测） | 已完成 |
+| Phase 1 | 项目基础架构 | 未开始 |
+| Phase 2 | 打印驱动（SpliX） | 未开始 |
+| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | 未开始 |
+| Phase 4 | 扫描驱动（SANE/xerox_mfp） | 未开始 |
+| Phase 5 | 网络扫描（AirSane/saned） | 未开始 |
+| Phase 6 | 真机自动化验收 | 未开始 |
+| Phase 7 | 正式交付 | 未开始 |
+
+详细计划见 [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md)。
+
+## 文档
+
+| 文件 | 说明 |
+|---|---|
+| [README.md](README.md) | 英文 README |
+| [README.zh-CN.md](README.zh-CN.md) | 中文 README（本文件） |
+| [docs/PLAN.md](docs/PLAN.md) | 英文完整实施计划 |
+| [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md) | 中文完整实施计划 |
+| [docs/hardware-report.md](docs/hardware-report.md) | Phase 0 硬件检测报告 |
+| [docs/acceptance-checklist.md](docs/acceptance-checklist.md) | 验收清单 |
+| [docs/risk-register.md](docs/risk-register.md) | 风险登记 |
+| [docs/plan.txt](docs/plan.txt) | 原始需求文档 |
+| [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方许可证声明 |
+| [LICENSE](LICENSE) | MIT 许可证 |
+
+## 许可证
+
+- 自有代码：MIT
+- 第三方代码：遵循各自许可证，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
+## 技术栈
+
+| 组件 | 选型 | 状态 |
+|---|---|---|
+| 打印框架 | CUPS | 未安装 |
+| 打印驱动 | SpliX（首选候选，Untested） | 未编译 |
+| 备选驱动 | foo2zjs | 未调查 |
+| 扫描框架 | SANE | 未安装 |
+| 扫描后端 | xerox_mfp（首选研究） | 未验证 |
+| 备选后端 | Samsung 历史驱动 | 未调查 |
+| 网络扫描 | AirSane（优先研究） | 未编译 |
+| 备选网络扫描 | saned | 未验证 |
+| 服务发现 | Avahi/mDNS | 未安装 |
+
+## 贡献
+
+本项目处于规划阶段，暂不接受功能贡献。文档修正和风险补充欢迎提交。

@@ -1,0 +1,99 @@
+﻿# OneCloud Printer — Armbian Network Print & Scan Server
+
+> Chinese version: [README.zh-CN.md](README.zh-CN.md)
+
+Armbian-based network print and scan server for Xunlei OneCloud, connecting Samsung SCX-4521F MFP via USB.
+
+**Current status**: Planning phase, no functional code.
+
+---
+
+## Overview
+
+Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully automated, unattended, LAN print and scan server.
+
+### Hardware
+
+| Component | Detail |
+|---|---|
+| Host | Xunlei OneCloud |
+| Architecture | armhf / ARMv7 (32-bit, confirmed in Phase 0) |
+| Memory | 981 MiB |
+| Storage | 6.9 GB eMMC |
+| OS | Armbian 25.11.0-trunk bookworm (Debian 12) |
+| Kernel | 6.12.43-current-meson |
+| Printer | Samsung SCX-4521F (mono laser MFP with ADF) |
+| USB | USB → SCX-4521F |
+| Network | eth0 → LAN |
+
+### Feature Goals
+
+- Phone network printing (Mopria/AirPrint)
+- Windows network printing
+- macOS network printing
+- Linux network printing
+- Network scanning (AirSane/saned)
+- Flatbed scanning
+- ADF auto-feed scanning
+- Multi-page scanning with PDF merge
+- Unattended diagnostic reporting
+
+### Key Constraints
+
+- **Unattended on-device testing**: No SSH, monitor, or keyboard on site; device auto-starts, detects, and generates reports
+- **Default prohibit auto print/scan/ADF feed** (`AUTO_PRINT_TEST=0` / `AUTO_SCAN_TEST=0` / `AUTO_ADF_TEST=0`)
+- **Architecture confirmed as armhf** (not ARM64)
+- **No Docker**
+
+## Roadmap
+
+| Phase | Content | Status |
+|---|---|---|
+| Phase 0 | Environment survey (hardware detection) | Completed |
+| Phase 1 | Project foundation architecture | Not started |
+| Phase 2 | Print driver (SpliX) | Not started |
+| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | Not started |
+| Phase 4 | Scan driver (SANE/xerox_mfp) | Not started |
+| Phase 5 | Network scanning (AirSane/saned) | Not started |
+| Phase 6 | On-site automated acceptance | Not started |
+| Phase 7 | Final delivery | Not started |
+
+Full plan: [docs/PLAN.md](docs/PLAN.md).
+
+## Documentation
+
+| File | Description |
+|---|---|
+| [README.md](README.md) | English README (this file) |
+| [README.zh-CN.md](README.zh-CN.md) | Chinese README |
+| [docs/PLAN.md](docs/PLAN.md) | English implementation plan |
+| [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md) | Chinese implementation plan |
+| [docs/hardware-report.md](docs/hardware-report.md) | Phase 0 hardware report |
+| [docs/acceptance-checklist.md](docs/acceptance-checklist.md) | Acceptance checklist |
+| [docs/risk-register.md](docs/risk-register.md) | Risk register |
+| [docs/plan.txt](docs/plan.txt) | Original requirements document |
+| [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party license notices |
+| [LICENSE](LICENSE) | MIT license |
+
+## License
+
+- Original code: MIT
+- Third-party code: governed by respective licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
+## Technology Stack
+
+| Component | Choice | Status |
+|---|---|---|
+| Print framework | CUPS | Not installed |
+| Print driver | SpliX (preferred candidate, Untested) | Not compiled |
+| Alternative driver | foo2zjs | Not investigated |
+| Scan framework | SANE | Not installed |
+| Scan backend | xerox_mfp (primary research) | Not verified |
+| Alternative backend | Samsung historical driver | Not investigated |
+| Network scan | AirSane (priority research) | Not compiled |
+| Alternative network scan | saned | Not verified |
+| Service discovery | Avahi/mDNS | Not installed |
+
+## Contributing
+
+This project is in the planning phase and does not accept feature contributions at this time. Documentation corrections and risk register additions are welcome.
