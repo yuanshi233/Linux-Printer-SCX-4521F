@@ -1,0 +1,20 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- TEMPLATE ONLY. Replace every __PLACEHOLDER__ before installation. -->
+<service-group>
+  <name replace-wildcards="yes">__SCANNER_SERVICE_NAME__ on %h</name>
+  <service>
+    <type>_uscan._tcp</type>
+    <port>__AIRSANE_PORT__</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>ty=__SCANNER_MODEL__</txt-record>
+    <txt-record>note=__SCANNER_LOCATION__</txt-record>
+    <txt-record>rs=__ESCL_URI__</txt-record>
+    <txt-record>pdl=__SUPPORTED_SCAN_FORMATS__</txt-record>
+    <txt-record>adminurl=__AIRSANE_ADMIN_URL__</txt-record>
+    <txt-record>representation=__DEVICE_REPRESENTATION__</txt-record>
+    <txt-record>is=__SCANNER_CAPABILITIES__</txt-record>
+    <txt-record>cs=__COLOR_MODES__</txt-record>
+    <txt-record>duplex=F</txt-record>
+  </service>
+</service-group>

@@ -1,0 +1,15 @@
+[Unit]
+Description=OneCloud Printer unattended diagnostic report
+Documentation=https://github.com/yuanshi233/Linux-Printer-SCX-4521F
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-diagnose.sh
+TimeoutStartSec=120
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

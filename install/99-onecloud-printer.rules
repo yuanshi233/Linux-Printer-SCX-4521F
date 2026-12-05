@@ -1,0 +1,2 @@
+# SCX-4521F candidate USB ID. Identification is not proof that printing works.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", ATTR{idProduct}=="3419", TAG+="systemd", ENV{SYSTEMD_WANTS}+="onecloud-printer.service onecloud-scan.service"

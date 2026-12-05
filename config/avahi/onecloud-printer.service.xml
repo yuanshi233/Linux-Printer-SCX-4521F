@@ -1,0 +1,33 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!--
+  TEMPLATE ONLY. Replace every __PLACEHOLDER__ before installation.
+
+  Runtime precondition: do not install this service unless a real CUPS queue
+  named __CUPS_QUEUE__ exists AND a valid PPD is installed for that queue.
+  Confirm both first with the local CUPS tooling. Never publish a placeholder
+  queue or a queue without a PPD.
+
+  Publication proves discovery only. It does not prove AirPrint or Mopria
+  compatibility, client discovery, or successful printing.
+-->
+<service-group>
+  <name replace-wildcards="yes">__SERVICE_NAME__ on %h</name>
+  <service>
+    <type>_ipp._tcp</type>
+    <subtype>_universal._sub._ipp._tcp</subtype>
+    <port>__CUPS_IPP_PORT__</port>
+    <txt-record>txtvers=1</txt-record>
+    <txt-record>qtotal=1</txt-record>
+    <txt-record>rp=printers/__CUPS_QUEUE__</txt-record>
+    <txt-record>ty=__PRINTER_MODEL__</txt-record>
+    <txt-record>note=__SERVICE_NOTE__</txt-record>
+    <txt-record>adminurl=__CUPS_ADMIN_URL__</txt-record>
+    <txt-record>pdl=__SUPPORTED_PDL__</txt-record>
+    <txt-record>URF=__URF_CAPABILITIES__</txt-record>
+    <txt-record>Color=__COLOR_SUPPORT__</txt-record>
+    <txt-record>Duplex=__DUPLEX_SUPPORT__</txt-record>
+    <txt-record>usb_MFG=__USB_MANUFACTURER__</txt-record>
+    <txt-record>usb_MDL=__USB_MODEL__</txt-record>
+  </service>
+</service-group>
