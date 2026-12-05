@@ -6,6 +6,7 @@ ROOT_PREFIX="${OCP_ROOT:-/}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 SKIP_SYSTEMD=${OCP_SKIP_SYSTEMD:-0}
+CONFIG_FILE=${OCP_CONFIG_FILE:-}
 
 ROOT_PREFIX="${ROOT_PREFIX%/}"
 [[ -n "$ROOT_PREFIX" ]] || ROOT_PREFIX="/"
@@ -25,7 +26,24 @@ for required in \
     "$SCRIPT_DIR/logrotate.conf" \
     "$SCRIPT_DIR/backup.sh" \
     "$PROJECT_ROOT/src/service-printer.sh" \
-    "$PROJECT_ROOT/src/service-scan.sh"; do
+    "$PROJECT_ROOT/src/service-scan.sh" \
+    "$PROJECT_ROOT/src/diagnose.sh" \
+    "$PROJECT_ROOT/src/lib/common.sh" \
+    "$PROJECT_ROOT/src/build-detect.sh" \
+    "$PROJECT_ROOT/src/print/usb-detect.sh" \
+    "$PROJECT_ROOT/src/print/cups-status.sh" \
+    "$PROJECT_ROOT/src/print/cups-setup.sh" \
+    "$PROJECT_ROOT/src/print/print-test.sh" \
+    "$PROJECT_ROOT/src/scan/usb-detect.sh" \
+    "$PROJECT_ROOT/src/scan/sane-detect.sh" \
+    "$PROJECT_ROOT/src/scan/scan-flat.sh" \
+    "$PROJECT_ROOT/src/scan/scan-adf.sh" \
+    "$PROJECT_ROOT/src/scan/pdf-merge.sh" \
+    "$PROJECT_ROOT/src/scan/airsane-status.sh" \
+    "$PROJECT_ROOT/src/network/ipp-status.sh" \
+    "$PROJECT_ROOT/src/network/avahi-status.sh" \
+    "$PROJECT_ROOT/src/network/client-acceptance.sh" \
+    "$PROJECT_ROOT/config/onecloud-printer.conf"; do
     [[ -f "$required" ]] || die "required project file missing: $required"
 done
 
@@ -35,7 +53,7 @@ INSTALL_ROOT=$(root_path /)
 
 PREINSTALL_BACKUP=$(
     bash "$BACKUP_SCRIPT" --root "$ROOT_PREFIX" --label pre-install \
-        --path etc/onecloud-printer \
+        --path etc/onecloud-printer/onecloud-printer.conf \
         --path etc/systemd/system/onecloud-printer.service \
         --path etc/systemd/system/onecloud-scan.service \
         --path etc/systemd/system/onecloud-diagnose.service \
@@ -58,27 +76,24 @@ mkdir -p "$LIB_DIR" "$UNIT_DIR" "$UDEV_DIR" "$LOGROTATE_DIR" "$CONFIG_DIR" "$LOG
 chmod 0750 "$CONFIG_DIR" "$LOG_DIR" "$STATE_DIR"
 chmod 0755 "$LIB_DIR"
 
+mkdir -p "$LIB_DIR/lib" "$LIB_DIR/print" "$LIB_DIR/scan" "$LIB_DIR/network"
 install -m 0755 "$PROJECT_ROOT/src/service-printer.sh" "$LIB_DIR/service-printer.sh"
 install -m 0755 "$PROJECT_ROOT/src/service-scan.sh" "$LIB_DIR/service-scan.sh"
+install -m 0644 "$PROJECT_ROOT/src/lib/common.sh" "$LIB_DIR/lib/common.sh"
+install -m 0755 "$PROJECT_ROOT/src/build-detect.sh" "$LIB_DIR/build-detect.sh"
+for tool in usb-detect.sh cups-status.sh cups-setup.sh print-test.sh; do
+    install -m 0755 "$PROJECT_ROOT/src/print/$tool" "$LIB_DIR/print/$tool"
+done
+for tool in usb-detect.sh sane-detect.sh scan-flat.sh scan-adf.sh pdf-merge.sh airsane-status.sh; do
+    install -m 0755 "$PROJECT_ROOT/src/scan/$tool" "$LIB_DIR/scan/$tool"
+done
+for tool in ipp-status.sh avahi-status.sh client-acceptance.sh; do
+    install -m 0755 "$PROJECT_ROOT/src/network/$tool" "$LIB_DIR/network/$tool"
+done
 install -m 0755 "$SCRIPT_DIR/backup.sh" "$LIB_DIR/backup.sh"
 install -m 0755 "$SCRIPT_DIR/restore.sh" "$LIB_DIR/restore.sh"
 
-DIAGNOSE_SOURCE=""
-if [[ -f "$PROJECT_ROOT/src/service-diagnose.sh" ]]; then
-    DIAGNOSE_SOURCE="$PROJECT_ROOT/src/service-diagnose.sh"
-elif [[ -f "$PROJECT_ROOT/src/diagnose.sh" ]]; then
-    DIAGNOSE_SOURCE="$PROJECT_ROOT/src/diagnose.sh"
-fi
-if [[ -n "$DIAGNOSE_SOURCE" ]]; then
-    install -m 0755 "$DIAGNOSE_SOURCE" "$LIB_DIR/service-diagnose.sh"
-else
-    printf '%s\n' '#!/usr/bin/env bash' > "$LIB_DIR/service-diagnose.sh"
-    printf '%s\n' 'set -Eeuo pipefail' >> "$LIB_DIR/service-diagnose.sh"
-    printf '%s\n' 'printf "%s DIAGNOSE FAIL reason=implementation_missing\n" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >&2' >> "$LIB_DIR/service-diagnose.sh"
-    printf '%s\n' 'exit 1' >> "$LIB_DIR/service-diagnose.sh"
-    chmod 0755 "$LIB_DIR/service-diagnose.sh"
-    log "diagnose implementation not present; installed fail-closed stub"
-fi
+install -m 0755 "$PROJECT_ROOT/src/diagnose.sh" "$LIB_DIR/service-diagnose.sh"
 
 install -m 0644 "$SCRIPT_DIR/onecloud-printer.service" "$UNIT_DIR/onecloud-printer.service"
 install -m 0644 "$SCRIPT_DIR/onecloud-scan.service" "$UNIT_DIR/onecloud-scan.service"
@@ -86,20 +101,12 @@ install -m 0644 "$SCRIPT_DIR/onecloud-diagnose.service" "$UNIT_DIR/onecloud-diag
 install -m 0644 "$SCRIPT_DIR/99-onecloud-printer.rules" "$UDEV_DIR/99-onecloud-printer.rules"
 install -m 0644 "$SCRIPT_DIR/logrotate.conf" "$LOGROTATE_DIR/onecloud-printer"
 
-CONFIG_FILE="$CONFIG_DIR/config"
-if [[ ! -f "$CONFIG_FILE" ]]; then
-    config_tmp="$CONFIG_FILE.tmp.$$"
-    cat > "$config_tmp" <<'EOF'
-# OneCloud Printer safe defaults. Unattended tests are always disabled.
-AUTO_PRINT_TEST=0
-AUTO_SCAN_TEST=0
-AUTO_ADF_TEST=0
-USB_WAIT_TIMEOUT=180
-USB_POLL_MAX=5
-EOF
-    chmod 0640 "$config_tmp"
-    mv -- "$config_tmp" "$CONFIG_FILE"
+CONFIG_FILE=${CONFIG_FILE:-"$CONFIG_DIR/onecloud-printer.conf"}
+if [[ ! -e "$CONFIG_FILE" ]]; then
+    install -m 0640 "$PROJECT_ROOT/config/onecloud-printer.conf" "$CONFIG_FILE"
 else
+    [[ ! -L "$CONFIG_FILE" ]] || die "refusing symlink config: $CONFIG_FILE"
+    [[ $(stat -c '%u' -- "$CONFIG_FILE") == 0 ]] || die "config must be owned by root: $CONFIG_FILE"
     log "preserving existing config: $CONFIG_FILE"
 fi
 

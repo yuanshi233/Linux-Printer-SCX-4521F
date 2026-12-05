@@ -59,6 +59,9 @@ root_path() {
 
 BACKUP_SCRIPT="$SCRIPT_DIR/backup.sh"
 [[ -f "$BACKUP_SCRIPT" ]] || die "backup.sh not found next to restore.sh"
+BACKUP_DIR=$(cd -- "$BACKUP_DIR" 2>/dev/null && pwd -P) || die "backup directory not found: $BACKUP_DIR"
+[[ ! -L "$BACKUP_DIR" ]] || die "backup directory must not be a symlink"
+ROOT_REAL=$(cd -- "$ROOT_PREFIX" 2>/dev/null && pwd -P) || die "target root not found: $ROOT_PREFIX"
 REPORT_DIR=$(root_path /var/lib/onecloud-printer/reports)
 mkdir -p "$REPORT_DIR"
 
@@ -117,9 +120,14 @@ for relative in "${restore_paths[@]}"; do
         die "unsafe restore path: $relative"
     }
     source="$BACKUP_DIR/files/$relative"
+    [[ -f "$source" && ! -L "$source" ]] || { write_error_report "unsafe backup member: $relative"; die "unsafe backup member: $relative"; }
     target=$(root_path "$relative")
-    mkdir -p "$(dirname -- "$target")"
-    tmp="${target}.restore.$$"
+    target_parent=$(dirname -- "$target")
+    mkdir -p -- "$target_parent"
+    target_parent_real=$(cd -- "$target_parent" 2>/dev/null && pwd -P) || { write_error_report "unsafe target parent: $relative"; die "unsafe target parent: $relative"; }
+    case "$target_parent_real/" in "$ROOT_REAL"/*) ;; *) write_error_report "target escapes root: $relative"; die "target escapes root: $relative" ;; esac
+    [[ ! -L "$target" ]] || { write_error_report "target is symlink: $relative"; die "target is symlink: $relative"; }
+    tmp=$(mktemp "$target_parent/.restore.XXXXXX")
     cp -p -- "$source" "$tmp"
     sync -f "$tmp" >/dev/null 2>&1 || sync
     mv -- "$tmp" "$target"

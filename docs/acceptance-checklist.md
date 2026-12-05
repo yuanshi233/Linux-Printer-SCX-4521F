@@ -1,4 +1,4 @@
-﻿# OneCloud Printer — Acceptance Checklist
+# OneCloud Printer — Acceptance Checklist
 
 Each item is tracked with one of seven diagnostic states.
 
@@ -37,6 +37,18 @@ Each item records its state independently.
 | 0.7 | Network interface confirmed (eth0 UP) | DETECTED | |
 | 0.8 | USB printer identified (04e8:3419) | NOT_TESTED | Printer not connected during Phase 0 |
 
+## Evidence Levels
+
+| Level | Meaning |
+|---|---|
+| IMPLEMENTED | Code exists and is syntax-valid |
+| OFFLINE_TESTED | Automated offline test passed |
+| SIMULATED_INSTALL | Fake-root install/uninstall passed |
+| ONECLOUD_DEVICE_TESTED | Executed on the real OneCloud |
+| PRINTER_HARDWARE_TESTED | Executed against the real printer |
+| CLIENT_PRINT_TESTED | A real client printed successfully |
+| CLIENT_SCAN_TESTED | A real client scanned successfully |
+
 ## Phase 1: Project Foundation
 
 | # | Item | Status | Notes |
@@ -47,7 +59,9 @@ Each item records its state independently.
 | 1.3 | udev rules parse | NOT_TESTED | |
 | 1.4 | Config file templates parse | NOT_TESTED | |
 | 1.5 | Log/report directory writable | NOT_TESTED | |
-| 1.6 | One-click install passes | NOT_TESTED | |
+| 1.6 | One-click install passes | NOT_TESTED | OFFLINE_TESTED + SIMULATED_INSTALL only |
+| 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | SIMULATED_INSTALL evidence exists |
+| 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | SIMULATED_INSTALL evidence exists |
 
 ## Phase 2: Print Driver
 
@@ -132,7 +146,7 @@ Each item records its state independently.
 | Status | Count |
 |---|---|
 | DETECTED | 7 |
-| NOT_TESTED | 52 |
+| NOT_TESTED | 54 |
 | NOT_VERIFIED | 2 |
 | PASS | 0 |
 | FAIL | 0 |

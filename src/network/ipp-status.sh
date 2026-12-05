@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Read-only CUPS/IPP observation. This script never submits a print job.
 set -uo pipefail
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh"
 
 usage() {
     cat <<'USAGE'
@@ -18,6 +21,7 @@ Environment:
 USAGE
 }
 
+load_config || { printf 'CONFIG_STATUS=FAIL\n'; exit 78; }
 CUPS_HOST="${CUPS_HOST:-127.0.0.1}"
 CUPS_PORT="${CUPS_PORT:-631}"
 CUPS_QUEUE="${CUPS_QUEUE:-}"

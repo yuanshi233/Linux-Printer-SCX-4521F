@@ -120,6 +120,11 @@ verify_backup() {
 
         source_file="$backup_dir/$relative"
         [[ -f "$source_file" && ! -L "$source_file" ]] || die "backup file missing or not regular: $relative"
+    relative_dir=$(dirname -- "$source_file")
+    while [[ "$relative_dir" != "$backup_dir" ]]; do
+        [[ -d "$relative_dir" && ! -L "$relative_dir" ]] || die "unsafe backup directory: $relative"
+        relative_dir=$(dirname -- "$relative_dir")
+    done
         actual_size=$(file_size "$source_file")
         [[ "$actual_size" == "$expected_size" ]] || die "size mismatch: $relative"
         actual_hash=$(sha256_file "$source_file")

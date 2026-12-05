@@ -42,6 +42,70 @@ assert_eq "$AUTO_PRINT_TEST" 0
 assert_eq "$AUTO_SCAN_TEST" 0
 assert_eq "$AUTO_ADF_TEST" 0
 assert_eq "$REPORT_DIR" "$TMP/reports"
+
+# Strict parser: precedence, unknown/duplicate/illegal values, symlink and mode.
+cat > "$TMP/precedence.conf" <<EOF
+AUTO_PRINT_TEST=0
+AUTO_SCAN_TEST=0
+AUTO_ADF_TEST=0
+LOG_DIR=$TMP/log-file
+REPORT_DIR=$TMP/reports-file
+STATUS_FILE=$TMP/status-file.json
+BACKUP_DIR=$TMP/backup-file
+EOF
+ONECLOUD_CONFIG="$TMP/precedence.conf" AUTO_PRINT_TEST=1 bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh"
+result=$(ONECLOUD_CONFIG="$TMP/precedence.conf" AUTO_PRINT_TEST=1 bash -c 'source "$0"; load_config; printf "%s|%s" "$AUTO_PRINT_TEST" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
+[[ $result == "1|$TMP/log-file" ]] || fail "precedence mismatch: $result"
+pass 'config precedence is defaults < file < environment'
+
+cat > "$TMP/unknown.conf" <<EOF
+UNKNOWN_KEY=1
+EOF
+if ONECLOUD_CONFIG="$TMP/unknown.conf" bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then fail 'unknown key accepted'; fi
+cat > "$TMP/duplicate.conf" <<EOF
+AUTO_PRINT_TEST=0
+AUTO_PRINT_TEST=1
+EOF
+if ONECLOUD_CONFIG="$TMP/duplicate.conf" bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then fail 'duplicate key accepted'; fi
+cat > "$TMP/injection.conf" <<EOF
+AUTO_PRINT_TEST=\$(touch "$TMP/injected")
+EOF
+if ONECLOUD_CONFIG="$TMP/injection.conf" bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then fail 'command injection accepted'; fi
+[[ ! -e "$TMP/injected" ]] || fail 'config was executed'
+pass 'unknown, duplicate, and executable config values are rejected'
+
+ln -s "$TMP/precedence.conf" "$TMP/link.conf"
+if bash -c 'source "$0"; EUID=0; config_is_trusted_root_scope "$1"' "$ROOT/src/lib/common.sh" "$TMP/link.conf" 2>/dev/null; then fail 'symlink config accepted by root trust check'; fi
+pass 'symlink config rejected under root scope'
+
+# Root privileges are required to verify ownership and permission boundaries.
+# Run real UID 0 checks in a user namespace; environment shims are not trust.
+if unshare -r true 2>/dev/null; then
+    cfg="$TMP/unsafe-mode.conf"
+    printf 'AUTO_PRINT_TEST=0\n' > "$cfg"
+    chmod 0640 "$cfg"
+    unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg" || fail 'safe root-owned config rejected'
+    chmod 0660 "$cfg"
+    if unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg" 2>/dev/null; then
+        fail 'root accepted group-writable config'
+    fi
+    chmod 0640 "$cfg"
+    pass 'root permission boundary rejects group-writable config'
+    # Backup first, then make it non-root-owned and reject it.
+    cfg_owner="$TMP/owner.conf"
+    printf 'AUTO_PRINT_TEST=0\n' > "$cfg_owner"
+    if chown 65534:65534 "$cfg_owner" 2>/dev/null; then
+        if unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg_owner" 2>/dev/null; then
+            fail 'root accepted non-root-owned config'
+        fi
+        pass 'root ownership boundary rejects non-root-owned config'
+    else
+        printf 'SKIP root ownership boundary (chown unavailable)\n'
+    fi
+else
+    printf 'SKIP root permission boundary (unshare unavailable)\n'
+fi
+
 pass 'config defaults and file loading'
 
 export LOG_DIR="$TMP/env-log"

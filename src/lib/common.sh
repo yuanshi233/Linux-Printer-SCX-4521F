@@ -5,6 +5,12 @@ ONECLOUD_DIAGNOSTIC_STATES=(
     NOT_TESTED DETECTED PASS FAIL SKIPPED SIMULATED INCOMPLETE
 )
 
+ONECLOUD_CONFIG_ALLOWED_KEYS=(
+    AUTO_PRINT_TEST AUTO_SCAN_TEST AUTO_ADF_TEST USB_WAIT_TIMEOUT
+    RETRY_MAX_ATTEMPTS RETRY_BASE_DELAY_SECONDS RETRY_MAX_DELAY_SECONDS
+    LOG_DIR REPORT_DIR STATUS_FILE BACKUP_DIR SOFTWARE_VERSION
+)
+
 config_defaults() {
     : "${AUTO_PRINT_TEST:=0}"
     : "${AUTO_SCAN_TEST:=0}"
@@ -20,98 +26,142 @@ config_defaults() {
     : "${SOFTWARE_VERSION:=0.1.0-phase1}"
 }
 
+# One deployed path only. ONECLOUD_CONFIG is a test/development override.
 config_path() {
-    if [[ -n ${ONECLOUD_CONFIG:-} ]]; then
-        printf '%s\n' "$ONECLOUD_CONFIG"
-    elif [[ -r /etc/onecloud-printer/onecloud-printer.conf ]]; then
-        printf '%s\n' /etc/onecloud-printer/onecloud-printer.conf
-    elif [[ -r "$ONECLOUD_PROJECT_ROOT/config/onecloud-printer.conf" ]]; then
-        printf '%s\n' "$ONECLOUD_PROJECT_ROOT/config/onecloud-printer.conf"
-    else
-        printf '%s\n' /etc/onecloud-printer/onecloud-printer.conf
-    fi
+    printf '%s\n' "${ONECLOUD_CONFIG:-/etc/onecloud-printer/onecloud-printer.conf}"
 }
 
-valid_uint() {
-    [[ $1 =~ ^[0-9]+$ ]]
+config_key_allowed() {
+    local key=$1 allowed
+    for allowed in "${ONECLOUD_CONFIG_ALLOWED_KEYS[@]}"; do
+        [[ $key == "$allowed" ]] && return 0
+    done
+    return 1
+}
+
+config_is_trusted_root_scope() {
+    local path=$1
+    (( EUID == 0 )) || return 0
+    [[ ! -L $path ]] || return 1
+    [[ $(stat -c '%u' -- "$path") == 0 ]] || return 1
+    local mode
+    mode=$(stat -c '%a' -- "$path")
+    (( (8#$mode & 8#022) == 0 )) || return 1
+    return 0
+}
+
+validate_config_value() {
+    local key=$1 value=$2
+    case "$key" in
+        AUTO_PRINT_TEST|AUTO_SCAN_TEST|AUTO_ADF_TEST)
+            [[ $value == 0 || $value == 1 ]] ;;
+        USB_WAIT_TIMEOUT)
+            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value <= 3600 )) ;;
+        RETRY_MAX_ATTEMPTS)
+            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value >= 1 && 10#$value <= 60 )) ;;
+        RETRY_BASE_DELAY_SECONDS|RETRY_MAX_DELAY_SECONDS)
+            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value <= 300 )) ;;
+        LOG_DIR|REPORT_DIR|STATUS_FILE|BACKUP_DIR)
+            [[ $value == /* && $value != *$'\n'* && $value != *'..'* ]] ;;
+        SOFTWARE_VERSION)
+            [[ -n $value && $value =~ ^[A-Za-z0-9._+-]+$ ]] ;;
+        *) return 1 ;;
+    esac
+}
+
+# Strict KEY=VALUE parser. No shell evaluation, command substitution, unknown
+# keys, duplicates, or indirect variables are accepted.
+parse_config_file() {
+    local path=$1 line key value lineno=0 seen
+    declare -gA ONECLOUD_CONFIG_SEEN=()
+    [[ -f $path ]] || { printf 'Config file not found: %s\n' "$path" >&2; return 1; }
+    config_is_trusted_root_scope "$path" || {
+        printf 'Refusing untrusted config file: %s\n' "$path" >&2
+        return 1
+    }
+    while IFS= read -r line || [[ -n $line ]]; do
+        lineno=$((lineno + 1))
+        line=${line%$'\r'}
+        [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+        [[ $line =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || {
+            printf 'Invalid config syntax at %s:%s\n' "$path" "$lineno" >&2
+            return 1
+        }
+        key=${BASH_REMATCH[1]}
+        value=${BASH_REMATCH[2]}
+        config_key_allowed "$key" || {
+            printf 'Unknown config key at %s:%s: %s\n' "$path" "$lineno" "$key" >&2
+            return 1
+        }
+        [[ -z ${ONECLOUD_CONFIG_SEEN[$key]+x} ]] || {
+            printf 'Duplicate config key at %s:%s: %s\n' "$path" "$lineno" "$key" >&2
+            return 1
+        }
+        if [[ $value =~ ^\"(.*)\"$ ]]; then
+            value=${BASH_REMATCH[1]}
+        elif [[ $value =~ ^\'(.*)\'$ ]]; then
+            value=${BASH_REMATCH[1]}
+        elif [[ $value =~ [[:space:]\;\|\&\$\`\(\)\<\>] ]]; then
+            printf 'Illegal config value at %s:%s\n' "$path" "$lineno" >&2
+            return 1
+        fi
+        validate_config_value "$key" "$value" || {
+            printf 'Invalid value at %s:%s: %s=%s\n' "$path" "$lineno" "$key" "$value" >&2
+            return 1
+        }
+        printf -v "$key" '%s' "$value"
+        ONECLOUD_CONFIG_SEEN[$key]=1
+    done < "$path"
+    if [[ -n ${ONECLOUD_CONFIG_SEEN[RETRY_BASE_DELAY_SECONDS]+x} && -n ${ONECLOUD_CONFIG_SEEN[RETRY_MAX_DELAY_SECONDS]+x} ]]; then
+        (( RETRY_BASE_DELAY_SECONDS <= RETRY_MAX_DELAY_SECONDS )) || {
+            printf 'Invalid retry delays: base exceeds maximum\n' >&2
+            return 1
+        }
+    fi
+    return 0
 }
 
 validate_config() {
-    local ok=0
-    [[ $AUTO_PRINT_TEST == 0 || $AUTO_PRINT_TEST == 1 ]] || { printf 'Invalid AUTO_PRINT_TEST: expected 0 or 1\n' >&2; ok=1; }
-    [[ $AUTO_SCAN_TEST == 0 || $AUTO_SCAN_TEST == 1 ]] || { printf 'Invalid AUTO_SCAN_TEST: expected 0 or 1\n' >&2; ok=1; }
-    [[ $AUTO_ADF_TEST == 0 || $AUTO_ADF_TEST == 1 ]] || { printf 'Invalid AUTO_ADF_TEST: expected 0 or 1\n' >&2; ok=1; }
-    valid_uint "$USB_WAIT_TIMEOUT" || { printf 'Invalid USB_WAIT_TIMEOUT: expected a non-negative integer\n' >&2; ok=1; }
-    valid_uint "$RETRY_MAX_ATTEMPTS" || { printf 'Invalid RETRY_MAX_ATTEMPTS: expected a non-negative integer\n' >&2; ok=1; }
-    valid_uint "$RETRY_BASE_DELAY_SECONDS" || { printf 'Invalid RETRY_BASE_DELAY_SECONDS: expected a non-negative integer\n' >&2; ok=1; }
-    valid_uint "$RETRY_MAX_DELAY_SECONDS" || { printf 'Invalid RETRY_MAX_DELAY_SECONDS: expected a non-negative integer\n' >&2; ok=1; }
-    if (( RETRY_MAX_ATTEMPTS < 1 )); then
-        printf 'Invalid RETRY_MAX_ATTEMPTS: must be at least 1\n' >&2
-        ok=1
-    fi
-    if (( RETRY_BASE_DELAY_SECONDS > RETRY_MAX_DELAY_SECONDS )); then
-        printf 'Invalid retry delays: base must not exceed maximum\n' >&2
-        ok=1
-    fi
-    [[ -n ${LOG_DIR:-} ]] || { printf 'Invalid LOG_DIR: must not be empty\n' >&2; ok=1; }
-    [[ -n ${REPORT_DIR:-} ]] || { printf 'Invalid REPORT_DIR: must not be empty\n' >&2; ok=1; }
-    [[ -n ${STATUS_FILE:-} ]] || { printf 'Invalid STATUS_FILE: must not be empty\n' >&2; ok=1; }
-    [[ -n ${BACKUP_DIR:-} ]] || { printf 'Invalid BACKUP_DIR: must not be empty\n' >&2; ok=1; }
-    [[ -n ${SOFTWARE_VERSION:-} ]] || { printf 'Invalid SOFTWARE_VERSION: must not be empty\n' >&2; ok=1; }
-    return "$ok"
+    local key
+    for key in "${!ONECLOUD_CONFIG_SEEN[@]}"; do
+        validate_config_value "$key" "${!key}" || return 1
+    done
+    return 0
 }
 
-# Call in the consuming shell, never command substitution. Caller environment
-# wins over the selected file, which wins over built-in defaults.
+# Precedence: built-in safe defaults < validated file < caller environment.
 load_config() {
-    local path explicit=0
-    local saved_auto_print=${AUTO_PRINT_TEST+x}
-    local saved_auto_scan=${AUTO_SCAN_TEST+x}
-    local saved_auto_adf=${AUTO_ADF_TEST+x}
-    local saved_usb_wait=${USB_WAIT_TIMEOUT+x}
-    local saved_retry_max=${RETRY_MAX_ATTEMPTS+x}
-    local saved_retry_base=${RETRY_BASE_DELAY_SECONDS+x}
-    local saved_retry_delay=${RETRY_MAX_DELAY_SECONDS+x}
-    local saved_log=${LOG_DIR+x}
-    local saved_report=${REPORT_DIR+x}
-    local saved_status=${STATUS_FILE+x}
-    local saved_backup=${BACKUP_DIR+x}
-    local saved_version=${SOFTWARE_VERSION+x}
-    local env_auto_print=${AUTO_PRINT_TEST-}
-    local env_auto_scan=${AUTO_SCAN_TEST-}
-    local env_auto_adf=${AUTO_ADF_TEST-}
-    local env_usb_wait=${USB_WAIT_TIMEOUT-}
-    local env_retry_max=${RETRY_MAX_ATTEMPTS-}
-    local env_retry_base=${RETRY_BASE_DELAY_SECONDS-}
-    local env_retry_delay=${RETRY_MAX_DELAY_SECONDS-}
-    local env_log=${LOG_DIR-}
-    local env_report=${REPORT_DIR-}
-    local env_status=${STATUS_FILE-}
-    local env_backup=${BACKUP_DIR-}
-    local env_version=${SOFTWARE_VERSION-}
-
-    path=$(config_path)
-    [[ -n ${ONECLOUD_CONFIG:-} ]] && explicit=1
+    local path key
+    declare -gA ONECLOUD_CONFIG_SEEN=()
+    declare -A overrides=()
+    local keys=(
+        AUTO_PRINT_TEST AUTO_SCAN_TEST AUTO_ADF_TEST USB_WAIT_TIMEOUT
+        RETRY_MAX_ATTEMPTS RETRY_BASE_DELAY_SECONDS RETRY_MAX_DELAY_SECONDS
+        LOG_DIR REPORT_DIR STATUS_FILE BACKUP_DIR SOFTWARE_VERSION
+    )
+    for key in "${keys[@]}"; do
+        if [[ -v $key ]]; then overrides[$key]=${!key}; fi
+    done
     config_defaults
-    if [[ -r $path ]]; then
-        . "$path" || { printf 'Failed to load config: %s\n' "$path" >&2; return 1; }
-    elif (( explicit )); then
-        printf 'Config file not readable: %s\n' "$path" >&2
+    path=$(config_path)
+    if [[ -f $path ]]; then
+        parse_config_file "$path" || return 1
+    elif [[ -n ${ONECLOUD_CONFIG:-} ]]; then
+        printf 'Config file not found: %s\n' "$path" >&2
         return 1
     fi
-    [[ -n $saved_auto_print ]] && AUTO_PRINT_TEST=$env_auto_print
-    [[ -n $saved_auto_scan ]] && AUTO_SCAN_TEST=$env_auto_scan
-    [[ -n $saved_auto_adf ]] && AUTO_ADF_TEST=$env_auto_adf
-    [[ -n $saved_usb_wait ]] && USB_WAIT_TIMEOUT=$env_usb_wait
-    [[ -n $saved_retry_max ]] && RETRY_MAX_ATTEMPTS=$env_retry_max
-    [[ -n $saved_retry_base ]] && RETRY_BASE_DELAY_SECONDS=$env_retry_base
-    [[ -n $saved_retry_delay ]] && RETRY_MAX_DELAY_SECONDS=$env_retry_delay
-    [[ -n $saved_log ]] && LOG_DIR=$env_log
-    [[ -n $saved_report ]] && REPORT_DIR=$env_report
-    [[ -n $saved_status ]] && STATUS_FILE=$env_status
-    [[ -n $saved_backup ]] && BACKUP_DIR=$env_backup
-    [[ -n $saved_version ]] && SOFTWARE_VERSION=$env_version
-    validate_config
+    for key in "${!overrides[@]}"; do printf -v "$key" '%s' "${overrides[$key]}"; done
+    for key in "${keys[@]}"; do
+        validate_config_value "$key" "${!key}" || {
+            printf 'Invalid effective config: %s=%s\n' "$key" "${!key}" >&2
+            return 1
+        }
+    done
+    if (( RETRY_BASE_DELAY_SECONDS > RETRY_MAX_DELAY_SECONDS )); then
+        printf 'Invalid retry delays: base exceeds maximum\n' >&2
+        return 1
+    fi
+    return 0
 }
 
 is_valid_state() {
@@ -174,9 +224,9 @@ get_boot_id() {
 get_software_version() {
     if [[ -n ${SOFTWARE_VERSION:-} ]]; then
         printf '%s\n' "$SOFTWARE_VERSION"
-    elif [[ -r "$ONECLOUD_PROJECT_ROOT/VERSION" ]]; then
+    elif [[ -n ${ONECLOUD_PROJECT_ROOT:-} && -r "$ONECLOUD_PROJECT_ROOT/VERSION" ]]; then
         head -n 1 "$ONECLOUD_PROJECT_ROOT/VERSION"
-    elif command -v git >/dev/null 2>&1 && git -C "$ONECLOUD_PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    elif [[ -n ${ONECLOUD_PROJECT_ROOT:-} ]] && command -v git >/dev/null 2>&1 && git -C "$ONECLOUD_PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         git -C "$ONECLOUD_PROJECT_ROOT" describe --tags --always --dirty 2>/dev/null || printf 'unknown\n'
     else
         printf 'unknown\n'

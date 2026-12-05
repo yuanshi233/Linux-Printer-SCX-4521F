@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
+cat > "$TMP/safe.conf" <<EOF
+AUTO_PRINT_TEST=0
+EOF
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok - %s\n' "$*"; }
@@ -32,12 +35,12 @@ PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/usb" USB_LSUSB_SNAPSHOT="$TMP/empty" 
 assert_contains "$TMP/usb2.out" 'STATUS=NOT_TESTED'
 pass 'USB non-detection with empty lsusb'
 
-PATH="$TMP/bin:$PATH" ONECLOUD_CONFIG="$TMP/none" AUTO_PRINT_TEST=0 \
+PATH="$TMP/bin:$PATH" ONECLOUD_CONFIG="$TMP/safe.conf" AUTO_PRINT_TEST=0 \
     bash "$ROOT/src/print/print-test.sh" --confirm > "$TMP/print0.out"
 assert_contains "$TMP/print0.out" 'STATUS=SKIPPED'
 pass 'AUTO_PRINT_TEST=0 refusal'
 
-PATH="$TMP/bin:$PATH" ONECLOUD_CONFIG="$TMP/none" AUTO_PRINT_TEST=1 \
+PATH="$TMP/bin:$PATH" ONECLOUD_CONFIG="$TMP/safe.conf" AUTO_PRINT_TEST=1 \
     bash "$ROOT/src/print/print-test.sh" > "$TMP/print1.out"
 assert_contains "$TMP/print1.out" 'STATUS=SKIPPED'
 pass 'missing confirmation refusal'
@@ -49,6 +52,28 @@ PATH="$TMP/bin:$PATH" bash "$ROOT/src/print/cups-setup.sh" > "$TMP/setup.out"
 assert_contains "$TMP/setup.out" 'MODE=dry-run'
 assert_contains "$TMP/setup.out" 'STATUS=NOT_TESTED'
 pass 'dry-run setup'
+
+# Apply must not create a queue without an explicit, valid USB device URI.
+printf '*cupsFilter: "application/vnd.cups-raster 0 rastertoqpdl"\n' > "$TMP/test.ppd"
+if PATH="$TMP/bin:$PATH" bash "$ROOT/src/print/cups-setup.sh" --apply --ppd "$TMP/test.ppd" > "$TMP/no-uri.out" 2>&1; then
+    fail 'CUPS apply without a device URI succeeded'
+fi
+grep -Fq 'explicit USB device URI' "$TMP/no-uri.out" || fail 'missing no-URI refusal'
+! grep -Fq 'file:///dev/null' "$ROOT/src/print/cups-setup.sh" || fail 'hardcoded null URI remains'
+if PATH="$TMP/bin:$PATH" bash "$ROOT/src/print/cups-setup.sh" --apply --ppd "$TMP/test.ppd" --device-uri file:///dev/null > "$TMP/bad-uri.out" 2>&1; then
+    fail 'CUPS apply accepted file URI'
+fi
+grep -Fq 'Only an explicit USB device URI' "$TMP/bad-uri.out" || fail 'missing URI scheme refusal'
+pass 'CUPS apply requires explicit USB URI and rejects null URI'
+
+cat > "$TMP/bin/lpadmin" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$TMP/lpadmin-calls"
+EOF
+chmod +x "$TMP/bin/lpadmin"
+PATH="$TMP/bin:$PATH" bash "$ROOT/src/print/cups-setup.sh" --apply --ppd "$TMP/test.ppd" --device-uri usb://Samsung/SCX-4521F > "$TMP/apply.out"
+grep -Fq -- '-v usb://Samsung/SCX-4521F' "$TMP/lpadmin-calls" || fail 'lpadmin did not receive explicit URI'
+pass 'CUPS queue creation uses caller-supplied USB URI'
 
 PATH="$TMP/bin:$PATH" bash "$ROOT/src/print/cups-status.sh" > "$TMP/cups.out"
 assert_contains "$TMP/cups.out" 'CUPS_INSTALLED=DETECTED'

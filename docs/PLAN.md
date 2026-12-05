@@ -1,10 +1,10 @@
-﻿# OneCloud Printer — Complete Project Implementation Plan
+# OneCloud Printer — Complete Project Implementation Plan
 
 > Chinese version: [PLAN.zh-CN.md](PLAN.zh-CN.md)
 
 **Project Goal**: Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully automated, unattended, LAN print and scan server.
 
-**Current Status**: Planning phase, no functional code.
+**Current Status**: Planning phase; offline tooling exists, but no device validation has been completed.
 
 **Architecture Confirmed** (Phase 0 on-device detection): armhf / ARMv7 (32-bit), NOT ARM64.
 
@@ -262,6 +262,8 @@ Linux-Printer-SCX-4521F/
 **Output**: docs/hardware-report.md (generated)
 
 ### Phase 1: Project Foundation Architecture
+
+**Implementation status**: IMPLEMENTED; offline and simulated install tests pass. Real OneCloud deployment remains NOT_TESTED.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|

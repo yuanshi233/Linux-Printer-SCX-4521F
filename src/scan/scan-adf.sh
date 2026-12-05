@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Explicitly guarded ADF scan. Default behavior is refusal/skip.
 set -euo pipefail
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+LIB_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
+if [[ -f "$LIB_DIR/lib/common.sh" ]]; then COMMON_LIB="$LIB_DIR/lib/common.sh"; else COMMON_LIB="$SCRIPT_DIR/../lib/common.sh"; fi
+# shellcheck source=../lib/common.sh
+. "$COMMON_LIB"
+umask 027
 
-CONFIG=${ONECLOUD_CONFIG:-/etc/onecloud-printer/onecloud-printer.conf}
 DEVICE=${SCAN_DEVICE:-}
 OUTPUT_DIR=${SCAN_OUTPUT_DIR:-}
-TIMEOUT=${SCAN_TIMEOUT:-120}
+TIMEOUT=${SCAN_TIMEOUT:-}
 CONFIRM=0
 
 usage() {
@@ -28,15 +33,8 @@ while (($#)); do
     esac
 done
 
-auto_adf=0
-if [[ -r "$CONFIG" ]]; then
-    # shellcheck disable=SC1090
-    . "$CONFIG"
-    auto_adf=${AUTO_ADF_TEST:-0}
-fi
-if [[ -n "${AUTO_ADF_TEST:-}" ]]; then
-    auto_adf=$AUTO_ADF_TEST
-fi
+load_config || { printf 'STATUS=FAIL\nNOTE=Invalid configuration; no ADF scan was started.\n'; exit 78; }
+auto_adf=$AUTO_ADF_TEST
 
 if (( ! CONFIRM )) || [[ "$auto_adf" != 1 ]]; then
     printf 'STATUS=SKIPPED\n'
@@ -54,19 +52,23 @@ if ((TIMEOUT < 1 || TIMEOUT > 600)); then
     printf 'STATUS=FAIL\nNOTE=SCAN_TIMEOUT must be between 1 and 600 seconds; no ADF feed or scan was started.\n'
     exit 64
 fi
+command -v timeout >/dev/null 2>&1 || { printf 'STATUS=FAIL\nNOTE=timeout is required for bounded scanning; no ADF scan was started.\n'; exit 69; }
+[[ -n "$DEVICE" ]] || { printf 'STATUS=FAIL\nNOTE=A SANE device must be supplied explicitly; no ADF scan was started.\n'; exit 64; }
 if [[ -z "$OUTPUT_DIR" ]]; then
-    OUTPUT_DIR="${TMPDIR:-/tmp}/onecloud-adf-$(date -u +%Y%m%dT%H%M%SZ)-$@"
+    OUTPUT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-adf.XXXXXX")
 fi
 mkdir -p -- "$OUTPUT_DIR"
-
-args=(scanimage)
-[[ -n "$DEVICE" ]] && args+=(-d "$DEVICE")
-args+=(--batch="$OUTPUT_DIR/page-%04d.png" --format=png)
-if command -v timeout >/dev/null 2>&1; then
-    timeout "$TIMEOUT" "${args[@]}"
+options=$(timeout "$TIMEOUT" scanimage -d "$DEVICE" --help 2>&1) || { printf 'STATUS=FAIL\nNOTE=Cannot query SANE device options; no ADF scan was started.\n'; exit 1; }
+if grep -Eqi -- '--source[[:space:]]+ADF([[:space:]]|$)|ADF.*\[.*\]' <<<"$options"; then
+    source_form=--source=ADF
+elif grep -Eqi -- '--scan-source[[:space:]]+ADF([[:space:]]|$)|scan-source.*ADF' <<<"$options"; then
+    source_form=--scan-source=ADF
 else
-    "${args[@]}"
+    printf 'STATUS=FAIL\nNOTE=Cannot confirm ADF source option; no ADF scan was started.\n'
+    exit 1
 fi
+args=(scanimage -d "$DEVICE" "$source_form" --batch="$OUTPUT_DIR/page-%04d.png" --format=png)
+timeout "$TIMEOUT" "${args[@]}"
 
-printf 'STATUS=PASS\nOUTPUT_DIR=%s\n' "$OUTPUT_DIR"
+printf 'STATUS=DETECTED\nOUTPUT_DIR=%s\n' "$OUTPUT_DIR"
 printf 'SCOPE=ADF only; inspect page count, order, and completeness\n'

@@ -5,6 +5,7 @@ StartLimitIntervalSec=300
 StartLimitBurst=3
 
 [Service]
+UMask=0027
 Type=oneshot
 ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-scan.sh
 RemainAfterExit=yes

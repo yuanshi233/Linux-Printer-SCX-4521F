@@ -1,4 +1,4 @@
-﻿# OneCloud Printer — Risk Register
+# OneCloud Printer — Risk Register
 
 ## Open Risks
 
@@ -14,6 +14,7 @@
 | R8 | GPL compliance when integrating or redistributing third-party components | Medium | Phase 2, 5, 7 | Keep GPL components independently installed; do not bundle GPL binaries or source with MIT code without a distribution review; record notices and corresponding-source obligations | OPEN |
 | R9 | SCX-4521F USB ID 04e8:3419 unverified | High | Phase 2 | Connect printer and run lsusb on device | OPEN |
 | R10 | SANE scan levels conflated (USB ≠ enumeration ≠ scan ≠ ADF) | Medium | Phase 4 | Four-level verification in acceptance-checklist | OPEN |
+| R11 | Offline/simulated tests may be mistaken for hardware validation | High | All | Require evidence level on every acceptance item; real device, printer, and clients remain NOT_TESTED | OPEN |
 
 ### R8 explanation
 

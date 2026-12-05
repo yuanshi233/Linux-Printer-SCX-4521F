@@ -5,7 +5,9 @@ StartLimitIntervalSec=300
 StartLimitBurst=3
 
 [Service]
+UMask=0027
 Type=oneshot
+StateDirectory=onecloud-printer
 ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-diagnose.sh
 TimeoutStartSec=120
 Restart=on-failure

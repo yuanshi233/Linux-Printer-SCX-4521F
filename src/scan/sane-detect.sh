@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 # Read-only SANE layers. Never starts a scan.
 set -euo pipefail
+umask 077
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+LIB_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
+if [[ -f "$LIB_DIR/lib/common.sh" ]]; then COMMON_LIB="$LIB_DIR/lib/common.sh"; else COMMON_LIB="$SCRIPT_DIR/../lib/common.sh"; fi
+# shellcheck source=../lib/common.sh
+. "$COMMON_LIB"
+umask 027
 
 TARGET_VID=04e8
 TARGET_PID=3419
@@ -16,13 +23,14 @@ if ((PROBE_TIMEOUT < 1 || PROBE_TIMEOUT > 60)); then
     exit 64
 fi
 
+WORK_DIR=''
+cleanup() { [[ -z "$WORK_DIR" ]] || rm -rf -- "$WORK_DIR"; }
+trap cleanup EXIT HUP INT TERM
 with_timeout() {
-    if command -v timeout >/dev/null 2>&1; then
-        timeout "$PROBE_TIMEOUT" "$@"
-    else
-        "$@"
-    fi
+    command -v timeout >/dev/null 2>&1 || return 69
+    timeout "$PROBE_TIMEOUT" "$@"
 }
+WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-sane.XXXXXX")
 
 USB_DETECTION=NOT_TESTED
 if [[ -d "$USB_ROOT" ]]; then
@@ -45,17 +53,20 @@ fi
 
 SANE_FIND_SCANNER=NOT_TESTED
 if command -v sane-find-scanner >/dev/null 2>&1; then
-    output_file=${TMPDIR:-/tmp}/onecloud-sane-find.$@
-    if with_timeout sane-find-scanner >"$output_file" 2>&1; then
+    output_file="$WORK_DIR/sane-find-scanner.txt"
+    sane_rc=0
+    with_timeout sane-find-scanner >"$output_file" 2>&1 || sane_rc=$?
+    if (( sane_rc == 0 )); then
         if grep -Eqi 'found USB scanner|found .*scanner|04e8:3419' "$output_file"; then
             SANE_FIND_SCANNER=DETECTED
         else
             SANE_FIND_SCANNER=FAIL
         fi
+    elif (( sane_rc == 69 )); then
+        SANE_FIND_SCANNER=NOT_TESTED
     else
         SANE_FIND_SCANNER=FAIL
     fi
-    rm -f -- "$output_file"
 fi
 
 SANE_ENUMERATION=NOT_TESTED

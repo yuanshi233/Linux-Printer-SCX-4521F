@@ -1,10 +1,12 @@
-﻿# OneCloud Printer — Armbian Network Print & Scan Server
+# OneCloud Printer — Armbian Network Print & Scan Server
 
 > Chinese version: [README.zh-CN.md](README.zh-CN.md)
 
 Armbian-based network print and scan server for Xunlei OneCloud, connecting Samsung SCX-4521F MFP via USB.
 
-**Current status**: Planning phase, no functional code.
+**Current status**: Planning phase; offline tooling exists, but no device validation has been completed.
+
+**Verification boundary**: offline implementation and simulated installs pass. OneCloud device testing, printer identification, real printing/scans, ADF, and real clients remain NOT_TESTED.
 
 - Host hardware survey: **COMPLETED**
 - Printer USB identification: **PENDING**
@@ -56,11 +58,11 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 | Phase 0 | Environment survey | COMPLETED_WITH_PENDING_ITEM |
 | Phase 0a | Host hardware survey | COMPLETED |
 | Phase 0b | Printer USB identification | PENDING |
-| Phase 1 | Project foundation architecture | Not started |
-| Phase 2 | Print driver (SpliX) | Not started |
-| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | Not started |
-| Phase 4 | Scan driver (SANE/xerox_mfp) | Not started |
-| Phase 5 | Network scanning (AirSane/saned) | Not started |
+| Phase 1 | Project foundation architecture | IMPLEMENTED / OFFLINE TESTS PASS |
+| Phase 2 | Print driver (SpliX) | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
+| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
+| Phase 4 | Scan driver (SANE/xerox_mfp) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
+| Phase 5 | Network scanning (AirSane/saned) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | On-site automated acceptance | Not started |
 | Phase 7 | Final delivery | Not started |
 

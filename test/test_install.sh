@@ -36,6 +36,8 @@ required=(
     install/logrotate.conf
     src/service-printer.sh
     src/service-scan.sh
+    src/diagnose.sh
+    src/lib/common.sh
     test/test_install.sh
 )
 for relative in "${required[@]}"; do
@@ -43,7 +45,7 @@ for relative in "${required[@]}"; do
 done
 pass "required files exist"
 
-for script in install/install.sh install/uninstall.sh install/backup.sh install/restore.sh src/service-printer.sh src/service-scan.sh test/test_install.sh; do
+for script in install/install.sh install/uninstall.sh install/backup.sh install/restore.sh src/service-printer.sh src/service-scan.sh src/diagnose.sh install/install.sh test/test_install.sh; do
     bash -n "$PROJECT_ROOT/$script" || fail "bash syntax: $script"
 done
 pass "bash syntax"
@@ -58,10 +60,20 @@ for service in printer scan diagnose; do
     assert_contains "$file" 'Restart=on-failure'
 done
 assert_contains "$SERVICE_DIR/onecloud-diagnose.service" 'Type=oneshot'
+assert_contains "$SERVICE_DIR/onecloud-diagnose.service" 'StateDirectory=onecloud-printer'
 assert_not_contains "$SERVICE_DIR/onecloud-diagnose.service" 'After=onecloud-printer'
 assert_contains "$SERVICE_DIR/onecloud-diagnose.service" 'ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-diagnose.sh'
 assert_not_contains "$SERVICE_DIR/onecloud-diagnose.service" 'After=onecloud-scan'
 pass "services independent and restart-bounded"
+
+# Git-tracked config/unit files must not be executable; run from repo when available.
+if git -C "$PROJECT_ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    for relative in install/onecloud-printer.service install/onecloud-scan.service install/onecloud-diagnose.service install/99-onecloud-printer.rules config/onecloud-printer.conf; do
+        mode=$(git -C "$PROJECT_ROOT" ls-files -s -- "$relative" | awk '{print $1}')
+        [[ $mode == 100644 ]] || fail "unexpected Git mode for $relative: $mode"
+    done
+fi
+pass "tracked config/unit files are non-executable"
 
 assert_contains "$SERVICE_DIR/99-onecloud-printer.rules" 'idVendor}=="04e8"'
 assert_contains "$SERVICE_DIR/99-onecloud-printer.rules" 'idProduct}=="3419"'
@@ -78,13 +90,11 @@ for script in install/install.sh install/uninstall.sh install/backup.sh install/
 done
 pass "no package installation commands"
 
-for script in src/service-printer.sh src/service-scan.sh; do
-    assert_contains "$PROJECT_ROOT/$script" 'AUTO_PRINT_TEST'
-    assert_contains "$PROJECT_ROOT/$script" 'USB_WAIT_TIMEOUT=180'
-done
+assert_contains "$PROJECT_ROOT/src/lib/common.sh" 'AUTO_PRINT_TEST'
+assert_contains "$PROJECT_ROOT/config/onecloud-printer.conf" 'USB_WAIT_TIMEOUT=180'
 assert_contains "$PROJECT_ROOT/src/service-printer.sh" 'no print test performed'
-assert_contains "$PROJECT_ROOT/src/service-scan.sh" 'AUTO_SCAN_TEST'
-assert_contains "$PROJECT_ROOT/src/service-scan.sh" 'AUTO_ADF_TEST'
+assert_contains "$PROJECT_ROOT/src/lib/common.sh" 'AUTO_SCAN_TEST'
+assert_contains "$PROJECT_ROOT/src/lib/common.sh" 'AUTO_ADF_TEST'
 assert_contains "$PROJECT_ROOT/src/service-scan.sh" 'no scan or ADF feed is permitted'
 pass "service scripts honor safe defaults"
 
@@ -124,25 +134,92 @@ OCP_BACKUP_ROOT="$BACKUP_ROOT" bash "$SERVICE_DIR/restore.sh" --root "$TMP_ROOT"
 grep -Fq 'changed config' "$TMP_ROOT/etc/onecloud-printer/config" || fail "restore content mismatch"
 pass "verified restore"
 
+# Manifest validation failure must never restore even one target byte.
+TMP_RESTORE="$TMP_ROOT/restore-failure"
+mkdir -p "$TMP_RESTORE/root/etc/onecloud-printer"
+printf 'original\n' > "$TMP_RESTORE/root/etc/onecloud-printer/onecloud-printer.conf"
+restore_backup=$(OCP_BACKUP_ROOT="$TMP_RESTORE/backups" bash "$SERVICE_DIR/backup.sh" --root "$TMP_RESTORE/root" --label restore-failure --path etc/onecloud-printer)
+printf 'user-change\n' > "$TMP_RESTORE/root/etc/onecloud-printer/onecloud-printer.conf"
+printf 'tampered\n' > "$restore_backup/files/etc/onecloud-printer/onecloud-printer.conf"
+if bash "$SERVICE_DIR/restore.sh" --root "$TMP_RESTORE/root" "$restore_backup" >/dev/null 2>&1; then
+    fail "tampered restore unexpectedly succeeded"
+fi
+grep -Fq 'user-change' "$TMP_RESTORE/root/etc/onecloud-printer/onecloud-printer.conf" || fail "tampered restore modified target"
+grep -Fq 'automatic_restore=REFUSED' "$TMP_RESTORE/root/var/lib/onecloud-printer/reports/"restore-error-*.txt || fail "restore refusal report missing"
+pass "checksum failure never restores"
+
+# A pre-existing symlink in the target path must not let restore escape root.
+TMP_LINK="$TMP_ROOT/restore-symlink"
+mkdir -p "$TMP_LINK/root/etc/onecloud-printer" "$TMP_LINK/outside"
+printf 'inside\n' > "$TMP_LINK/root/etc/onecloud-printer/onecloud-printer.conf"
+link_backup=$(OCP_BACKUP_ROOT="$TMP_LINK/backups" bash "$SERVICE_DIR/backup.sh" --root "$TMP_LINK/root" --label restore-symlink --path etc/onecloud-printer)
+rm -rf "$TMP_LINK/root/etc/onecloud-printer"
+ln -s "$TMP_LINK/outside" "$TMP_LINK/root/etc/onecloud-printer"
+if bash "$SERVICE_DIR/restore.sh" --root "$TMP_LINK/root" "$link_backup" >/dev/null 2>&1; then
+    fail "symlink-escaping restore succeeded"
+fi
+[[ -z "$(find "$TMP_LINK/outside" -mindepth 1 -print -quit)" ]] || fail "restore escaped into symlink target"
+pass "restore refuses symlink escape"
+
 # Install/uninstall scope in a fake root.
 LIVE_ROOT="$TMP_ROOT/live"
 mkdir -p "$LIVE_ROOT/usr/bin" "$LIVE_ROOT/etc/systemd/system" "$LIVE_ROOT/var/lib/onecloud-printer"
 preserved_unit="$LIVE_ROOT/etc/systemd/system/cups.service"
 printf 'system cups unit\n' > "$preserved_unit"
-OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_SKIP_SYSTEMD=1 \
+OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/install.sh" >/dev/null
 [[ -f "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "printer unit not installed"
-[[ -f "$LIVE_ROOT/etc/onecloud-printer/config" ]] || fail "config not installed"
+[[ -f "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]] || fail "config not installed"
+[[ ! -f "$LIVE_ROOT/etc/onecloud-printer/config" ]] || fail "legacy config path installed"
+config_mode=$(stat -c '%a' "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf")
+(( (8#$config_mode & 8#022) == 0 )) || fail "config is group/world writable: $config_mode"
+if [[ -L "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]]; then fail "installed config is a symlink"; fi
+[[ -f "$LIVE_ROOT/usr/local/lib/onecloud-printer/lib/common.sh" ]] || fail "common library not installed"
+[[ -x "$LIVE_ROOT/usr/local/lib/onecloud-printer/print/cups-setup.sh" ]] || fail "print tool not installed"
+[[ -x "$LIVE_ROOT/usr/local/lib/onecloud-printer/scan/scan-flat.sh" ]] || fail "scan tool not installed"
+[[ -x "$LIVE_ROOT/usr/local/lib/onecloud-printer/network/ipp-status.sh" ]] || fail "network tool not installed"
 [[ -f "$LIVE_ROOT/var/lib/onecloud-printer/install-state.txt" ]] || fail "install state missing"
-grep -Fq 'AUTO_PRINT_TEST=0' "$LIVE_ROOT/etc/onecloud-printer/config" || fail "safe print default missing"
-grep -Fq 'USB_WAIT_TIMEOUT=180' "$LIVE_ROOT/etc/onecloud-printer/config" || fail "USB timeout missing"
+grep -Fq 'AUTO_PRINT_TEST=0' "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" || fail "safe print default missing"
+grep -Fq 'USB_WAIT_TIMEOUT=180' "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" || fail "USB timeout missing"
 pass "install in fake root"
 
-OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_SKIP_SYSTEMD=1 \
+
+# Execute the real installed diagnostic; no stub is accepted.
+DIAG_LOG="$LIVE_ROOT/var/log/onecloud-printer"
+OCP_ROOT="$LIVE_ROOT" ONECLOUD_CONFIG="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ONECLOUD_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ONECLOUD_LOG_TO_FILE=0 ONECLOUD_BOOT_ID_FILE="$TMP_ROOT/boot_id" ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/installed-diagnose.json" bash "$LIVE_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run > "$TMP_ROOT/installed-diagnose.out"
+python3 - "$TMP_ROOT/installed-diagnose.json" <<'PY'
+import json,sys
+with open(sys.argv[1], encoding="utf-8") as f: doc=json.load(f)
+assert doc["complete"] is True
+assert doc["software_version"]
+assert doc["items"]
+PY
+pass "installed diagnostic runs with installed common library"
+
+# Installed config controls the installed service/diagnostic, not a second legacy path.
+sed -i "s|^SOFTWARE_VERSION=.*|SOFTWARE_VERSION=installed-version|" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf"
+[[ $(grep -c "^SOFTWARE_VERSION=installed-version$" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf") == 1 ]] || fail 'installed config update failed'
+ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/installed-config-report.json" ONECLOUD_CONFIG="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" bash "$LIVE_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run >/dev/null
+python3 - "$TMP_ROOT/installed-config-report.json" <<'PY'
+import json,sys
+with open(sys.argv[1], encoding="utf-8") as f: doc=json.load(f)
+assert doc["software_version"] == "installed-version"
+PY
+pass "installed diagnostic reads the deployed config path"
+
+# Ownership checks run only when the fake root supports chown to another UID.
+if unshare -r true 2>/dev/null; then
+    unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; [[ $(stat -c %u -- "$1") == 0 ]] && config_is_trusted_root_scope "$1"' "$LIVE_ROOT/usr/local/lib/onecloud-printer/lib/common.sh" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" || fail 'root ownership check rejects deployed config'
+    pass 'root ownership check accepts deployed config'
+else
+    printf 'SKIP root ownership namespace test (unshare unavailable)\n'
+fi
+
+OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/uninstall.sh" >/dev/null
 [[ ! -e "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "project unit remained"
 [[ -f "$preserved_unit" ]] || fail "uninstall removed pre-existing system unit"
-[[ -f "$LIVE_ROOT/etc/onecloud-printer/config" ]] || fail "uninstall removed preserved config"
+[[ -f "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]] || fail "uninstall removed preserved config"
 [[ -d "$LIVE_ROOT/var/lib/onecloud-printer/backup" ]] || fail "uninstall removed backup"
 grep -Fq 'system_packages_removed=NONE' "$LIVE_ROOT/var/lib/onecloud-printer/reports/"uninstall-*.txt || fail "uninstall report incorrect"
 pass "uninstall scope and report"

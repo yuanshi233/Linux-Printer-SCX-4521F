@@ -1,10 +1,12 @@
-﻿# OneCloud Printer — 玩客云网络打印与扫描服务器
+# OneCloud Printer — 玩客云网络打印与扫描服务器
 
 > English version: [README.md](README.md)
 
 基于 Armbian 的玩客云（OneCloud）网络打印与扫描服务器，通过 USB 连接 Samsung SCX-4521F 多功能一体机。
 
-**当前状态**：规划阶段，无可用代码。
+**当前状态**：规划阶段；离线工具骨架已实现，但尚无真机验证。
+
+**验证边界**：离线实现和模拟安装已通过；玩客云真机、打印机识别、真实打印/扫描、ADF 和真实客户端仍为 NOT_TESTED。
 
 - 主机硬件调查：**COMPLETED**
 - 打印机 USB 识别：**PENDING**
@@ -56,11 +58,11 @@
 | Phase 0 | 环境调查 | COMPLETED_WITH_PENDING_ITEM |
 | Phase 0a | 主机硬件调查 | COMPLETED |
 | Phase 0b | 打印机 USB 识别 | PENDING |
-| Phase 1 | 项目基础架构 | 未开始 |
-| Phase 2 | 打印驱动（SpliX） | 未开始 |
-| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | 未开始 |
-| Phase 4 | 扫描驱动（SANE/xerox_mfp） | 未开始 |
-| Phase 5 | 网络扫描（AirSane/saned） | 未开始 |
+| Phase 1 | 项目基础架构 | IMPLEMENTED / OFFLINE TESTS PASS |
+| Phase 2 | 打印驱动（SpliX） | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
+| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
+| Phase 4 | 扫描驱动（SANE/xerox_mfp） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
+| Phase 5 | 网络扫描（AirSane/saned） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | 真机自动化验收 | 未开始 |
 | Phase 7 | 正式交付 | 未开始 |
 

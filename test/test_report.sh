@@ -128,4 +128,14 @@ pass 'toolchain output is recorded from commands, without hardcoded target'
 [[ ! -e $TMP/forbidden-called ]] || { cat "$TMP/forbidden-called"; fail 'forbidden hardware action was invoked'; }
 pass 'no print, scan, or ADF command invoked'
 
+# Invalid or missing explicit config must fail closed and emit no report.
+if env "${common_env[@]}" ONECLOUD_CONFIG="$TMP/missing.conf" bash "$ROOT/src/diagnose.sh" --dry-run >/dev/null 2>&1; then
+    fail 'missing explicit config was accepted'
+fi
+printf 'UNKNOWN_KEY=1\n' > "$TMP/unknown.conf"
+if env "${common_env[@]}" ONECLOUD_CONFIG="$TMP/unknown.conf" bash "$ROOT/src/diagnose.sh" --dry-run >/dev/null 2>&1; then
+    fail 'unknown config key was accepted'
+fi
+pass 'diagnostic rejects missing or unknown config'
+
 printf 'All report tests passed.\n'

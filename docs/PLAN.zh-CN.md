@@ -1,4 +1,4 @@
-﻿# OneCloud Printer — 完整项目实施计划（中文版）
+# OneCloud Printer — 完整项目实施计划（中文版）
 
 > 英文版：[PLAN.md](PLAN.md)
 
@@ -262,6 +262,8 @@ Linux-Printer-SCX-4521F/
 **产物**：docs/hardware-report.md（已生成）
 
 ### Phase 1：项目基础架构
+
+**实现状态**：IMPLEMENTED；离线与模拟安装测试通过。玩客云真实部署仍为 NOT_TESTED。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
