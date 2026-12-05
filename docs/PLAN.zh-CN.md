@@ -269,7 +269,7 @@ Linux-Printer-SCX-4521F/
 
 ### Phase 1：项目基础架构
 
-基础架构已部署到玩客云。`systemd-analyze verify` 通过，diagnose 和 printer unit 启动成功，配置及报告读写已验证。`udevadm info` 显示实际打印机匹配了规则的 `SYSTEMD_WANTS`。物理拔插和重启仍为 `NOT_TESTED`。
+基础架构已部署到玩客云。`systemd-analyze verify` 通过，diagnose 和 printer unit 启动成功，配置及报告读写已验证。`udevadm info` 显示实际打印机匹配了规则的 `SYSTEMD_WANTS`。断电重启后，诊断和打印服务自动执行成功，新报告识别到 USB 打印机，CUPS、局域网 IPP 和 Avahi 发现恢复。物理拔插仍为 `NOT_TESTED`。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -372,7 +372,8 @@ CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环。网页管理限局域网�
 - [x] systemd 校验及 diagnose、printer unit 启动
 - [x] 已部署配置及报告读写
 - [x] 实际打印机匹配 udev `SYSTEMD_WANTS`
-- [ ] 物理拔插及重启
+- [x] 断电重启后服务自动启动，局域网打印服务可用
+- [ ] 物理 USB 拔插
 
 ### Phase 2
 

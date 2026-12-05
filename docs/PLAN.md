@@ -269,7 +269,7 @@ Linux-Printer-SCX-4521F/
 
 ### Phase 1: Project Foundation Architecture
 
-The foundation was deployed on the OneCloud. `systemd-analyze verify` passed, the diagnose and printer units started, and configuration and report reads and writes were verified. `udevadm info` showed the expected `SYSTEMD_WANTS` for the connected printer. Physical hotplug and reboot remain `NOT_TESTED`.
+The foundation was deployed on the OneCloud. `systemd-analyze verify` passed, the diagnose and printer units started, and configuration and report reads and writes were verified. `udevadm info` showed the expected `SYSTEMD_WANTS` for the connected printer. After a power cycle, the diagnostic and printer units completed automatically, the new report detected the USB printer, and CUPS, LAN IPP and Avahi discovery were available. Physical hotplug remains `NOT_TESTED`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -372,7 +372,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 - [x] systemd verification and diagnose/printer startup
 - [x] Deployed configuration and report reads and writes
 - [x] udev `SYSTEMD_WANTS` matches the connected printer
-- [ ] Physical hotplug and reboot
+- [x] Automatic startup and LAN printing service availability after a power cycle
+- [ ] Physical USB hotplug
 
 ### Phase 2
 

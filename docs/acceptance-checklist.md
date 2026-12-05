@@ -64,7 +64,7 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 | 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | Covered by the offline installed-entry-point test |
 | 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | Exact path selection is covered by the offline installed-entry-point test |
 | 1.9 | Physical USB hotplug triggers the unit | NOT_TESTED | |
-| 1.10 | Service startup after reboot | NOT_TESTED | |
+| 1.10 | Service startup after a power cycle | PASS | Both startup units succeeded. This boot generated a fresh report with USB `DETECTED`. LAN IPP returned `successful-ok`, Avahi published the queue, and HTTPS administration issued a login challenge. No post-reboot print job was submitted. |
 
 ## Phase 2: Print Driver
 
@@ -159,8 +159,8 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | Status | Count |
 |---|---|
 | DETECTED | 8 |
-| NOT_TESTED | 39 |
-| PASS | 20 |
+| NOT_TESTED | 38 |
+| PASS | 21 |
 | FAIL | 1 |
 
 Phase 0 is complete. Phase 1 has live deployment evidence. Phase 2 local USB printing and Phase 3 direct IPP printing from Windows and WSL Ubuntu have user-confirmed paper output. Windows system printing, native Linux CUPS queue setup, Android Mopria, iOS/macOS AirPrint, and scanning remain unverified.
