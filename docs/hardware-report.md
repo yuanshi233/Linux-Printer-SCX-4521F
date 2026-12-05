@@ -11,7 +11,7 @@
 - OS: Armbian 25.11.0-trunk (Debian 12 Bookworm)
 - systemd: 252
 - Network interface: eth0
-- IP address: 192.168.1.120/24
+- IP address: REDACTED (private LAN address)
 
 ## 2. USB Hardware
 
@@ -32,7 +32,7 @@ The printer was not connected during Phase 0. Its USB identification and functio
 
 ## 4. Boot Information
 
-- boot_id: 75fb151b-4225-4983-b7c9-c6626f849b21
+- boot_id: REDACTED
 
 ## 5. Engineering Decisions
 

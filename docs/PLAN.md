@@ -54,7 +54,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | Alternative backend | Samsung historical driver | Separate backup research path |
 | Network scan | AirSane (priority research) | eSCL/AirScan/mDNS compatible |
 | Alternative network scan | saned | SANE native network daemon |
-| Service discovery | Avahi/mDNS | Required by both CUPS and AirSane |
+| Service discovery | Avahi/mDNS | Used for network service discovery and automatic client discovery. Not a prerequisite for basic local CUPS printing. |
 | init system | systemd | Native to Armbian |
 
 ## C. Print Driver Feasibility Analysis
@@ -262,6 +262,7 @@ Linux-Printer-SCX-4521F/
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | Create directory structure | Project skeleton | src/, config/, install/, test/ | mkdir | Phase 0 | Directory check | Directories exist | Recreate |
+| Build environment detection | Confirm compile target and toolchain | src/build-detect.sh | dpkg --print-architecture, dpkg --print-foreign-architectures, gcc -dumpmachine, getconf LONG_BIT | Phase 0 | Execute script | Actual output recorded to report | Use actual result to determine compile target |
 | systemd service definitions | Autostart | install/*.service | systemd unit | Directories | systemctl verify | 3 service files parse | Fix syntax |
 | udev rules | USB hotplug | install/*.rules | udev | systemd | udevadm test | Rules parse | Fix rules |
 | Config file templates | Configurable parameters | config/*.conf | bash/shell | Directories | Syntax check | Config parses | Fix format |
@@ -349,6 +350,7 @@ Linux-Printer-SCX-4521F/
 ### Phase 1
 
 - [ ] Directory structure exists
+- [ ] Build environment detection output recorded
 - [ ] 3 systemd service files parse
 - [ ] udev rules parse
 - [ ] Config file templates parse

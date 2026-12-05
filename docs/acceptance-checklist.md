@@ -42,6 +42,7 @@ Each item records its state independently.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 1.1 | Directory structure exists | NOT_TESTED | |
+| 1.1a | Build environment detection output recorded | NOT_TESTED | |
 | 1.2 | systemd service files parse | NOT_TESTED | |
 | 1.3 | udev rules parse | NOT_TESTED | |
 | 1.4 | Config file templates parse | NOT_TESTED | |

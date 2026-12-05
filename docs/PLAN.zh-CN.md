@@ -54,7 +54,7 @@
 | 备选后端 | Samsung 历史驱动 | 独立备选研究 |
 | 网络扫描 | AirSane（优先研究） | eSCL/AirScan/mDNS 兼容 |
 | 备选网络扫描 | saned | SANE 原生网络 |
-| 服务发现 | Avahi/mDNS | CUPS 和 AirSane 都依赖 |
+| 服务发现 | Avahi/mDNS | 用于网络服务发现和客户端自动发现。不是基本本地 CUPS 打印的前提。 |
 | init 系统 | systemd | Armbian 原生 |
 
 ## C. 打印驱动可行性分析
@@ -262,6 +262,7 @@ Linux-Printer-SCX-4521F/
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
 | 创建目录结构 | 项目骨架 | src/, config/, install/, test/ | mkdir | Phase 0 | 目录检查 | 目录存在 | 重新创建 |
+| 构建环境检测 | 确认编译目标和工具链 | src/build-detect.sh | dpkg --print-architecture, dpkg --print-foreign-architectures, gcc -dumpmachine, getconf LONG_BIT | Phase 0 | 执行脚本 | 实际输出记录到报告 | 使用实际结果决定编译目标 |
 | systemd 服务定义 | 开机自启 | install/*.service | systemd unit | 目录结构 | systemctl verify | 3 个服务文件 | 修正语法 |
 | udev 规则 | USB 热插拔 | install/*.rules | udev | systemd | udevadm test | 规则可解析 | 修正规则 |
 | 配置文件模板 | 可配置参数 | config/*.conf | bash/shell | 目录结构 | 语法检查 | 配置可解析 | 修正格式 |
@@ -349,6 +350,7 @@ Linux-Printer-SCX-4521F/
 ### Phase 1
 
 - [ ] 目录结构存在
+- [ ] 构建环境检测脚本输出记录
 - [ ] 3 个 systemd 服务文件可解析
 - [ ] udev 规则可解析
 - [ ] 配置文件模板可解析
