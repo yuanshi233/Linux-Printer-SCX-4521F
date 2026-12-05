@@ -110,7 +110,8 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 ## E. ARM Compatibility Analysis
 
 - Phase 0 confirmed: armhf / ARMv7 (32-bit), dual-core Cortex-A5
-- All build scripts must target armv7hf
+- Toolchain detection is the authoritative source for build-target selection; do not hardcode `armv7hf` from the CPU model
+- Phase 1 must record `dpkg --print-architecture`, `dpkg --print-foreign-architectures`, `gcc -dumpmachine`, and `getconf LONG_BIT`; those results determine compiler and linker settings
 - Do not assume aarch64 availability
 - Memory 981 MiB: CUPS + SANE + Avahi can run, but concurrency must be limited
 - Storage 5.5 GB available: sufficient for software installation and log/report retention
@@ -244,7 +245,10 @@ Linux-Printer-SCX-4521F/
 
 ## J. Phased Development Tasks
 
-### Phase 0: Environment Survey (Completed)
+### Phase 0: Environment Survey (COMPLETED_WITH_PENDING_ITEM)
+
+- **Host hardware survey: COMPLETED**
+- **Printer USB identification: PENDING**
 
 - [x] CPU architecture confirmed: armhf / ARMv7
 - [x] Memory confirmed: 981 MiB
@@ -273,7 +277,7 @@ Linux-Printer-SCX-4521F/
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
-| SpliX compilation | Get armhf driver | src/splix/ | GCC, make | Phase 1 | Compile success | .so produced | Try foo2zjs |
+| SpliX compilation | Build for the detected target | src/splix/ | GCC, make | Phase 1 | Compile success | .so produced | Try foo2zjs |
 | PPD configuration | CUPS queue | config/*.ppd | PPD | SpliX compile | lpadmin | Queue created | Find alternative PPD |
 | USB identification | Confirm device | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 appears | Reconnect |
 | CUPS queue | Print queue | src/cups-setup.sh | lpadmin | USB + PPD | lpstat | Queue exists | Manual debug |
@@ -310,7 +314,7 @@ Linux-Printer-SCX-4521F/
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | AirSane research | eSCL approach | src/airsane-research.md | AirSane docs | Phase 4 | Compile test | Service starts | Try saned |
-| AirSane compilation | Get armhf | src/airsane/ | GCC, make | Phase 4 | Compile success | Executable produced | Check deps |
+| AirSane compilation | Build for the detected target | src/airsane/ | GCC, make | Phase 4 | Compile success | Executable produced | Check deps |
 | mDNS declaration | Scan discovery | config/avahi/ | mDNS | AirSane running | dns-sd query | Service discoverable | Fix config |
 | saned alternative | Network scan | config/saned/ | saned | Phase 4 | scanimage -T | Remote scan | Record limitations |
 | Multi-page PDF | ADF export | src/pdf-merge.sh | pdfunite/ImageMagick | ADF scan | Merge test | PDF file generated | Check format |
@@ -336,7 +340,10 @@ Linux-Printer-SCX-4521F/
 
 ## K. Acceptance Criteria per Phase
 
-### Phase 0 (Completed)
+### Phase 0 (COMPLETED_WITH_PENDING_ITEM)
+
+- **Host hardware survey: COMPLETED**
+- **Printer USB identification: PENDING**
 
 - [x] CPU architecture confirmed (armhf)
 - [x] Memory confirmed (981 MiB)
@@ -360,7 +367,7 @@ Linux-Printer-SCX-4521F/
 ### Phase 2
 
 - [ ] USB confirms 04e8:3419
-- [ ] SpliX compiles on armhf
+- [ ] SpliX compiles for the toolchain-detected target
 - [ ] PPD configured
 - [ ] CUPS queue created
 - [ ] Test page prints
@@ -410,9 +417,9 @@ Linux-Printer-SCX-4521F/
 | Risk | Severity | Mitigation |
 |---|---|---|
 | SpliX upstream ceased maintenance | Medium | Record version, maintain fork capability, investigate foo2zjs |
-| SCX-4521F PPD not usable on armhf | High | Phase 2 compile test; fallback to foo2zjs |
+| SCX-4521F PPD not usable with the detected target/toolchain | High | Phase 2 compile test; fallback to foo2zjs |
 | SANE xerox_mfp lacks support for 04e8:3419 | High | Phase 4 investigation; fallback to Samsung historical driver |
-| AirSane compilation difficulty on armhf | Medium | Phase 5 compile test; fallback to saned |
+| AirSane compilation difficulty on the detected target/toolchain | Medium | Phase 5 compile test; fallback to saned |
 | Insufficient memory for CUPS + SANE | Medium | Limit concurrency, disable unnecessary modules, monitor memory |
 | Insufficient storage | Low | 5.5 GB available, sufficient; monitor disk |
 | USB device delayed or unreliable | Medium | udev hotplug + 180s wait + bounded retries |
@@ -439,7 +446,7 @@ The following still requires user action or on-device verification:
 
 | Phase | Complexity | Key Dependencies |
 |---|---|---|
-| Phase 0 | Low (completed) | None |
+| Phase 0 | Low (COMPLETED_WITH_PENDING_ITEM) | None |
 | Phase 1 | Medium | systemd, bash |
 | Phase 2 | High | SpliX (GPL-2.0), CUPS, GCC |
 | Phase 3 | Medium | Avahi, CUPS |
@@ -493,7 +500,7 @@ This document strictly distinguishes three categories of information:
 ### Pending On-Device Verification
 
 - USB printer identification
-- SpliX compilation and execution on armhf
+- SpliX compilation and execution for the toolchain-detected target
 - CUPS queue creation and actual printing
 - SANE device enumeration, actual scan, and ADF scan
 - AirSane network scanning

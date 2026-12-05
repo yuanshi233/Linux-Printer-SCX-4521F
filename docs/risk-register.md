@@ -11,9 +11,13 @@
 | R5 | Insufficient memory for concurrent CUPS + SANE | Medium | Phase 2-5 | Limit concurrency, disable unnecessary modules, monitor memory | OPEN |
 | R6 | USB device delayed or unreliable connection | Medium | Phase 2, 4 | udev hotplug + configurable wait + bounded retries | OPEN |
 | R7 | Power loss corrupts report | Medium | Phase 1, 6 | Atomic write flow; mark INCOMPLETE after reboot | OPEN |
-| R8 | SpliX GPL-2.0 license incompatibility if code is mixed with MIT | Medium | Phase 2 | Do not bundle SpliX source; compile from source; keep licenses separate | OPEN |
+| R8 | GPL compliance when integrating or redistributing third-party components | Medium | Phase 2, 5, 7 | Keep GPL components independently installed; do not bundle GPL binaries or source with MIT code without a distribution review; record notices and corresponding-source obligations | OPEN |
 | R9 | SCX-4521F USB ID 04e8:3419 unverified | High | Phase 2 | Connect printer and run lsusb on device | OPEN |
 | R10 | SANE scan levels conflated (USB ≠ enumeration ≠ scan ≠ ADF) | Medium | Phase 4 | Four-level verification in acceptance-checklist | OPEN |
+
+### R8 explanation
+
+Independent installation of GPL-licensed components can be mere coexistence and does not by itself relicense this project's MIT code. If the project bundles, links, modifies, or redistributes those components together with its own code, GPL-2.0 or GPL-3.0 obligations may apply to the combined distribution, including license notices and corresponding-source availability. The exact obligations depend on the integration and distribution model and must be reviewed before release.
 
 ## Resolved Risks
 

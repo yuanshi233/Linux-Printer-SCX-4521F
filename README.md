@@ -6,6 +6,10 @@ Armbian-based network print and scan server for Xunlei OneCloud, connecting Sams
 
 **Current status**: Planning phase, no functional code.
 
+- Host hardware survey: **COMPLETED**
+- Printer USB identification: **PENDING**
+- Overall Phase 0: **COMPLETED_WITH_PENDING_ITEM**
+
 ---
 
 ## Overview
@@ -49,7 +53,9 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 
 | Phase | Content | Status |
 |---|---|---|
-| Phase 0 | Environment survey (hardware detection) | Completed |
+| Phase 0 | Environment survey | COMPLETED_WITH_PENDING_ITEM |
+| Phase 0a | Host hardware survey | COMPLETED |
+| Phase 0b | Printer USB identification | PENDING |
 | Phase 1 | Project foundation architecture | Not started |
 | Phase 2 | Print driver (SpliX) | Not started |
 | Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | Not started |

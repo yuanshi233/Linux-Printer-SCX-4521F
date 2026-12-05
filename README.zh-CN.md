@@ -6,6 +6,10 @@
 
 **当前状态**：规划阶段，无可用代码。
 
+- 主机硬件调查：**COMPLETED**
+- 打印机 USB 识别：**PENDING**
+- Phase 0 整体：**COMPLETED_WITH_PENDING_ITEM**
+
 ---
 
 ## 项目简介
@@ -49,7 +53,9 @@
 
 | Phase | 内容 | 状态 |
 |---|---|---|
-| Phase 0 | 环境调查（硬件检测） | 已完成 |
+| Phase 0 | 环境调查 | COMPLETED_WITH_PENDING_ITEM |
+| Phase 0a | 主机硬件调查 | COMPLETED |
+| Phase 0b | 打印机 USB 识别 | PENDING |
 | Phase 1 | 项目基础架构 | 未开始 |
 | Phase 2 | 打印驱动（SpliX） | 未开始 |
 | Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | 未开始 |

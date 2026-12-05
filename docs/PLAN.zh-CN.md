@@ -110,7 +110,8 @@
 ## E. ARM 兼容性分析
 
 - Phase 0 已确认：armhf / ARMv7（32 位），双核 Cortex-A5
-- 所有构建脚本需按 armv7hf 编译
+- 以工具链检测结果作为构建目标选择的权威依据；不得根据 CPU 型号硬编码 `armv7hf`
+- Phase 1 必须记录 `dpkg --print-architecture`、`dpkg --print-foreign-architectures`、`gcc -dumpmachine`、`getconf LONG_BIT`，并以这些结果决定编译和链接参数
 - 不假定 aarch64 可用
 - 内存 981 MiB：CUPS + SANE + Avahi 可运行，但需限制并发
 - 存储 5.5 GB 可用：足够安装软件和保留日志/报告
@@ -244,7 +245,10 @@ Linux-Printer-SCX-4521F/
 
 ## J. 分阶段开发任务
 
-### Phase 0：环境调查（已完成）
+### Phase 0：环境调查（COMPLETED_WITH_PENDING_ITEM）
+
+- **主机硬件调查：COMPLETED**
+- **打印机 USB 识别：PENDING**
 
 - [x] CPU 架构确认：armhf / ARMv7
 - [x] 内存确认：981 MiB
@@ -273,7 +277,7 @@ Linux-Printer-SCX-4521F/
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
-| SpliX 编译 | 获取 armhf 驱动 | src/splix/ | GCC, make | Phase 1 | 编译成功 | 产出 .so | 尝试 foo2zjs |
+| SpliX 编译 | 按检测到的目标构建 | src/splix/ | GCC, make | Phase 1 | 编译成功 | 产出 .so | 尝试 foo2zjs |
 | PPD 配置 | CUPS 队列 | config/*.ppd | PPD | SpliX 编译 | lpadmin | 队列创建成功 | 查找备选 PPD |
 | USB 识别 | 确认设备 | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 出现 | 重新连接 |
 | CUPS 队列 | 打印队列 | src/cups-setup.sh | lpadmin | USB 识别 + PPD | lpstat | 队列存在 | 手动调试 |
@@ -310,7 +314,7 @@ Linux-Printer-SCX-4521F/
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
 | AirSane 研究 | eSCL 方案 | src/airsane-research.md | AirSane docs | Phase 4 | 编译测试 | 服务启动 | 尝试 saned |
-| AirSane 编译 | 获取 armhf | src/airsane/ | GCC, make | Phase 4 | 编译成功 | 产出可执行文件 | 检查依赖 |
+| AirSane 编译 | 按检测到的目标构建 | src/airsane/ | GCC, make | Phase 4 | 编译成功 | 产出可执行文件 | 检查依赖 |
 | mDNS 声明 | 扫描发现 | config/avahi/ | mDNS | AirSane 运行 | dns-sd 查询 | 服务可发现 | 修正配置 |
 | saned 备选 | 网络扫描 | config/saned/ | saned | Phase 4 | scanimage -T | 远程扫描 | 记录限制 |
 | 多页 PDF | ADF 导出 | src/pdf-merge.sh | pdfunite/ImageMagick | ADF 扫描 | 合并测试 | PDF 文件生成 | 检查格式 |
@@ -336,7 +340,10 @@ Linux-Printer-SCX-4521F/
 
 ## K. 每阶段验收标准
 
-### Phase 0（已完成）
+### Phase 0（COMPLETED_WITH_PENDING_ITEM）
+
+- **主机硬件调查：COMPLETED**
+- **打印机 USB 识别：PENDING**
 
 - [x] CPU 架构确认（armhf）
 - [x] 内存确认（981 MiB）
@@ -360,7 +367,7 @@ Linux-Printer-SCX-4521F/
 ### Phase 2
 
 - [ ] USB 确认 04e8:3419
-- [ ] SpliX 在 armhf 上编译成功
+- [ ] SpliX 按工具链检测到的目标编译成功
 - [ ] PPD 配置成功
 - [ ] CUPS 队列创建成功
 - [ ] 测试页打印成功
@@ -410,9 +417,9 @@ Linux-Printer-SCX-4521F/
 | 风险 | 严重程度 | 缓解措施 |
 |---|---|---|
 | SpliX 上游停止维护 | 中 | 记录版本、维护 fork 能力、调查 foo2zjs 备选 |
-| SCX-4521F 的 PPD 在 armhf 上不可用 | 高 | Phase 2 编译测试；备选 foo2zjs |
+| SCX-4521F 的 PPD 与检测到的目标/工具链不兼容 | 高 | Phase 2 编译测试；备选 foo2zjs |
 | SANE xerox_mfp 对 04e8:3419 无支持 | 高 | Phase 4 调查；备选 Samsung 历史驱动 |
-| AirSane 在 armhf 上编译困难 | 中 | Phase 5 编译测试；备选 saned |
+| AirSane 在检测到的目标/工具链上编译困难 | 中 | Phase 5 编译测试；备选 saned |
 | 内存不足以运行 CUPS + SANE | 中 | 限制并发、关闭不必要模块、监控内存 |
 | 存储空间不足 | 低 | 5.5 GB 可用，足够；监控磁盘 |
 | USB 设备延迟或不可靠 | 中 | udev 热插拔 + 180 秒等待 + 有限重试 |
@@ -439,7 +446,7 @@ Linux-Printer-SCX-4521F/
 
 | Phase | 复杂度 | 主要依赖 |
 |---|---|---|
-| Phase 0 | 低（已完成） | 无 |
+| Phase 0 | 低（COMPLETED_WITH_PENDING_ITEM） | 无 |
 | Phase 1 | 中 | systemd, bash |
 | Phase 2 | 高 | SpliX (GPL-2.0), CUPS, GCC |
 | Phase 3 | 中 | Avahi, CUPS |
@@ -493,7 +500,7 @@ Linux-Printer-SCX-4521F/
 ### 待真机验证事项
 
 - USB 打印机识别
-- SpliX 在 armhf 上的编译和运行
+- SpliX 按工具链检测到的目标进行编译和运行
 - CUPS 队列创建和实际打印
 - SANE 设备枚举、实际扫描和 ADF 扫描
 - AirSane 网络扫描
