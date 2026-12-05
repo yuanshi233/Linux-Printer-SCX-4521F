@@ -84,7 +84,7 @@ installation or diagnostics.
 
 - The queue uses `drv:///splix-samsung.drv/scx4521f.ppd` with the `rastertoqpdl`
   filter. CUPS listens on the device's current LAN IPv4 address and loopback.
-  The LAN interface is `eth0`, with remote administration disabled. The address
+  The LAN interface is `eth0`. Web administration requires HTTPS and a CUPS system administrator. The address
   is leased by DHCP, so it must stay stable for the address-specific listener.
 - CUPS advertises its live shared queue via Avahi on `eth0` over IPv4. The
   `_ipp._tcp` and `_universal._sub._ipp._tcp` records were observed. The live
@@ -110,3 +110,11 @@ For a manual IPP client, use
 and USB serial in local deployment records. See the
 [acceptance checklist](acceptance-checklist.md#phase-3-network-printing) for
 verification status.
+
+## Edit the display name in CUPS
+
+Open `https://<onecloud-lan-ip>:631/printers/onecloud-scx4521f` from the
+same LAN. Select **Administration → Modify Printer**, sign in as a CUPS
+system administrator, and edit **Description**. Keep the current USB device,
+sharing setting, and driver while completing the remaining steps. The IPP
+queue URI continues to use `onecloud-scx4521f`.

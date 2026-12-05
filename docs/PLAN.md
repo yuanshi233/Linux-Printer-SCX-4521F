@@ -295,7 +295,7 @@ The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through
 
 ### Phase 3: Network Printing
 
-CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback with remote administration disabled. Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. LAN IPP, DNS-SD, and `_universal` were verified. Windows independently received an mDNS PTR. Windows native curl queried IPP and submitted job #2, and WSL Ubuntu queried IPP and submitted job #3 over LAN. Both jobs reached IPP `completed` with `job-impressions-completed=1`. Adding the Windows system queue failed with `0x80070005`. The user confirmed that jobs #2 and #3 each produced a page. Android and iOS/macOS client acceptance remains `NOT_TESTED`.
+CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration requires HTTPS and a CUPS system administrator on the local network. Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. LAN IPP, DNS-SD, and `_universal` were verified. Windows independently received an mDNS PTR. Windows native curl queried IPP and submitted job #2, and WSL Ubuntu queried IPP and submitted job #3 over LAN. Both jobs reached IPP `completed` with `job-impressions-completed=1`. Adding the Windows system queue failed with `0x80070005`. The user confirmed that jobs #2 and #3 each produced a page. Android and iOS/macOS client acceptance remains `NOT_TESTED`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|

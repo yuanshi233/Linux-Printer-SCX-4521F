@@ -295,7 +295,7 @@ SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签
 
 ### Phase 3：网络打印
 
-CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。Avahi `0.8-10+deb12u1` 限于 `eth0` 和 IPv4。已验证局域网 IPP、DNS-SD 和 `_universal`。Windows 客户端独立收到 mDNS PTR，使用原生 curl 查询 IPP 并提交 #2。WSL Ubuntu 经局域网查询 IPP 并提交 #3。两个作业的 IPP 状态均为 `completed`，`job-impressions-completed=1`。Windows 系统添加队列失败，错误为 `0x80070005`。用户现场确认作业 #2 和 #3 各输出一页。Android 和 iOS/macOS 客户端仍为 `NOT_TESTED`。
+CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环。网页管理限局域网，要求 HTTPS 和 CUPS 管理员登录。Avahi `0.8-10+deb12u1` 限于 `eth0` 和 IPv4。已验证局域网 IPP、DNS-SD 和 `_universal`。Windows 客户端独立收到 mDNS PTR，使用原生 curl 查询 IPP 并提交 #2。WSL Ubuntu 经局域网查询 IPP 并提交 #3。两个作业的 IPP 状态均为 `completed`，`job-impressions-completed=1`。Windows 系统添加队列失败，错误为 `0x80070005`。用户现场确认作业 #2 和 #3 各输出一页。Android 和 iOS/macOS 客户端仍为 `NOT_TESTED`。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|

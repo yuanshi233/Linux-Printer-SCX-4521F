@@ -79,7 +79,7 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 
 ## Phase 3: Network Printing
 
-Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Remote administration is disabled.
+Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration is limited to the local interface and requires HTTPS with a CUPS system administrator. Checks returned HTTP `426` over plain HTTP, `401` over HTTPS without credentials, and `200` after administrator authentication. IPP queue access still returned `successful-ok`.
 
 | # | Item | Status | Notes |
 |---|---|---|---|
