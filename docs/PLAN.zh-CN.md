@@ -4,7 +4,7 @@
 
 **项目目标**：将 Samsung SCX-4521F 通过 USB 接入 Armbian 玩客云，改造成一台能够自动启动、无人值守、局域网打印、局域网扫描的完整网络多功能打印服务器。
 
-**当前状态**：规划阶段，无可用代码。
+Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 SCX-4521F 的真机功能验收仍为 `NOT_TESTED`。
 
 **架构确认**（Phase 0 真机检测）：armhf / ARMv7（32 位），非 ARM64。
 
@@ -137,11 +137,11 @@
 - USB 设备延迟接入自动触发服务启动
 - USB 等待时间默认 180 秒，写入配置文件可调
 
-### 重试策略
+### 触发与重试策略
 
-- 有限次数重试 + 指数退避
-- 不允许无限重试或无限重启
-- 重试上限和退避间隔写入配置文件
+- 三个 systemd 单元均设置 `Restart=no`。启用后由开机触发，匹配的 USB 热插拔事件另触发打印和扫描单元。
+- 保留 `StartLimitIntervalSec=300` 与 `StartLimitBurst=3`，限制触发频率。
+- 打印和扫描进程内对 USB 探测做有限次数的指数退避。等待时限、重试上限和退避间隔可配置。
 
 ### 安全默认值
 
@@ -153,6 +153,10 @@
 | USB_WAIT_TIMEOUT | 180 | USB 设备等待秒数 |
 
 真实打印和扫描仅作为人工授权测试。
+
+### 配置部署
+
+安装器校验并导入已存在的外部配置到 `/etc/onecloud-printer/onecloud-printer.conf`，拒绝覆盖内容不同的现有配置。运行时允许显式覆盖读取路径，安全读取已存在的配置依赖 Python 3。变量优先级和读取方式见 [配置](../README.zh-CN.md#配置)。
 
 ## G. 离线测试设计
 
@@ -205,6 +209,12 @@
 - 只停止/删除本项目创建的服务和文件，不卸载系统已有的 CUPS、SANE、Avahi
 - 不得将唯一备份放在卸载时会被删除的项目安装目录中
 - 卸载结束后输出卸载报告和恢复报告
+
+### 证据等级
+
+`IMPLEMENTED` 记录实现状态。`SYNTAX_CHECKED`、`OFFLINE_TESTED` 和 `SIMULATED_INSTALL` 各自记录所查版本、环境与结果。Bash CI 包含脚本检查、离线用例、UID 0 配置边界和模拟生命周期验证。
+
+玩客云功能、SCX-4521F 硬件、真实客户端打印与扫描各自验收。证据定义与状态见 [验收清单](acceptance-checklist.md#evidence-levels)。
 
 ## H. 真机现场测试设计
 
@@ -263,13 +273,13 @@ Linux-Printer-SCX-4521F/
 
 ### Phase 1：项目基础架构
 
-**实现状态**：IMPLEMENTED；离线与模拟安装测试通过。玩客云真实部署仍为 NOT_TESTED。
+Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TESTED`。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
 | 创建目录结构 | 项目骨架 | src/, config/, install/, test/ | mkdir | Phase 0 | 目录检查 | 目录存在 | 重新创建 |
 | 构建环境检测 | 确认编译目标和工具链 | src/build-detect.sh | dpkg --print-architecture, dpkg --print-foreign-architectures, gcc -dumpmachine, getconf LONG_BIT | Phase 0 | 执行脚本 | 实际输出记录到报告 | 使用实际结果决定编译目标 |
-| systemd 服务定义 | 开机自启 | install/*.service | systemd unit | 目录结构 | systemctl verify | 3 个服务文件 | 修正语法 |
+| systemd 服务定义 | 开机自启 | install/*.service | systemd unit | 目录结构 | systemd-analyze verify | 3 个服务文件 | 修正语法 |
 | udev 规则 | USB 热插拔 | install/*.rules | udev | systemd | udevadm test | 规则可解析 | 修正规则 |
 | 配置文件模板 | 可配置参数 | config/*.conf | bash/shell | 目录结构 | 语法检查 | 配置可解析 | 修正格式 |
 | 日志和报告框架 | 持久化 | src/*.sh | bash, fsync | 配置文件 | 离线执行 | 报告可写入 | 修正路径/权限 |

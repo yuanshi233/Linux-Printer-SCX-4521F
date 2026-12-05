@@ -9,9 +9,8 @@ UMask=0027
 Type=oneshot
 StateDirectory=onecloud-printer
 ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-diagnose.sh
+Restart=no
 TimeoutStartSec=120
-Restart=on-failure
-RestartSec=30
 
 [Install]
 WantedBy=multi-user.target

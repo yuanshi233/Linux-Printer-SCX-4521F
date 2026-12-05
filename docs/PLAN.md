@@ -4,7 +4,7 @@
 
 **Project Goal**: Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully automated, unattended, LAN print and scan server.
 
-**Current Status**: Planning phase; offline tooling exists, but no device validation has been completed.
+The Phase 1 foundation is implemented. Phase 0 confirmed the OneCloud host inventory. Functional acceptance on OneCloud and the SCX-4521F remains `NOT_TESTED`.
 
 **Architecture Confirmed** (Phase 0 on-device detection): armhf / ARMv7 (32-bit), NOT ARM64.
 
@@ -137,11 +137,11 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 - USB device delayed connection automatically triggers service startup
 - USB wait time defaults to 180 seconds, configurable in config file
 
-### Retry Strategy
+### Triggers and Retry Strategy
 
-- Bounded retry count with exponential backoff
-- No infinite retry or infinite restart
-- Retry limit and backoff interval stored in config file
+- All three systemd units use `Restart=no`. Boot triggers the enabled units, and a matching USB hotplug event also triggers the printer and scanner units.
+- `StartLimitIntervalSec=300` and `StartLimitBurst=3` bound the start rate.
+- The printer and scanner processes retry USB detection with bounded exponential backoff. The wait deadline, attempt limit and backoff intervals are configurable.
 
 ### Safety Defaults
 
@@ -153,6 +153,10 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | USB_WAIT_TIMEOUT | 180 | USB device wait in seconds |
 
 Real printing and scanning are only performed as manually authorized tests.
+
+### Configuration Deployment
+
+The installer validates an existing external configuration and imports it into `/etc/onecloud-printer/onecloud-printer.conf`. It refuses to overwrite a different existing configuration. Runtime callers can override the read path, and secure reads of existing files require Python 3. See [Configuration](../README.md#configuration) for override precedence and how the path is read.
 
 ## G. Offline Test Design
 
@@ -205,6 +209,12 @@ Each detection item records its state independently; states are NOT merged.
 - Only stops/removes services and files created by this project; does NOT uninstall system-level CUPS, SANE, or Avahi
 - Unique backup is never placed in a project install directory that would be deleted during uninstall
 - Uninstall outputs an uninstall report and a restore report
+
+### Evidence Levels
+
+`IMPLEMENTED` records implementation status. `SYNTAX_CHECKED`, `OFFLINE_TESTED` and `SIMULATED_INSTALL` each record the tested revision, environment and result. Bash CI covers script checks, offline tests, the UID 0 configuration boundary and simulated lifecycle checks.
+
+OneCloud functionality, SCX-4521F hardware, real client printing and real client scanning have separate acceptance criteria. See the [acceptance checklist](acceptance-checklist.md#evidence-levels) for definitions and status.
 
 ## H. On-Site Unattended Test Design
 
@@ -263,13 +273,13 @@ Linux-Printer-SCX-4521F/
 
 ### Phase 1: Project Foundation Architecture
 
-**Implementation status**: IMPLEMENTED; offline and simulated install tests pass. Real OneCloud deployment remains NOT_TESTED.
+The Phase 1 foundation is implemented. Functional OneCloud and printer hardware acceptance remain `NOT_TESTED`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | Create directory structure | Project skeleton | src/, config/, install/, test/ | mkdir | Phase 0 | Directory check | Directories exist | Recreate |
 | Build environment detection | Confirm compile target and toolchain | src/build-detect.sh | dpkg --print-architecture, dpkg --print-foreign-architectures, gcc -dumpmachine, getconf LONG_BIT | Phase 0 | Execute script | Actual output recorded to report | Use actual result to determine compile target |
-| systemd service definitions | Autostart | install/*.service | systemd unit | Directories | systemctl verify | 3 service files parse | Fix syntax |
+| systemd service definitions | Autostart | install/*.service | systemd unit | Directories | systemd-analyze verify | 3 service files parse | Fix syntax |
 | udev rules | USB hotplug | install/*.rules | udev | systemd | udevadm test | Rules parse | Fix rules |
 | Config file templates | Configurable parameters | config/*.conf | bash/shell | Directories | Syntax check | Config parses | Fix format |
 | Log and report framework | Persistence | src/*.sh | bash, fsync | Config files | Offline execution | Report writes successfully | Fix path/permissions |

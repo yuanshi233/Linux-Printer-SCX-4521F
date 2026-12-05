@@ -8,10 +8,8 @@ StartLimitBurst=3
 UMask=0027
 Type=oneshot
 ExecStart=/bin/bash /usr/local/lib/onecloud-printer/service-printer.sh
-RemainAfterExit=yes
-TimeoutStartSec=240
-Restart=on-failure
-RestartSec=10
+Restart=no
+TimeoutStartSec=3650
 
 [Install]
 WantedBy=multi-user.target

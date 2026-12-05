@@ -2,18 +2,12 @@
 set -Eeuo pipefail
 umask 027
 
-ROOT_PREFIX="${OCP_ROOT:-/}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
+# shellcheck source=../src/lib/common.sh
+. "$PROJECT_ROOT/src/lib/common.sh"
+ROOT_PREFIX=$(onecloud_root)
 SKIP_SYSTEMD=${OCP_SKIP_SYSTEMD:-0}
-CONFIG_FILE=${OCP_CONFIG_FILE:-}
-
-ROOT_PREFIX="${ROOT_PREFIX%/}"
-[[ -n "$ROOT_PREFIX" ]] || ROOT_PREFIX="/"
-root_path() {
-    local relative=${1#/}
-    if [[ "$ROOT_PREFIX" == "/" ]]; then printf '/%s\n' "$relative"; else printf '%s/%s\n' "$ROOT_PREFIX" "$relative"; fi
-}
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '%s\n' "$*" >&2; }
@@ -36,6 +30,7 @@ for required in \
     "$PROJECT_ROOT/src/print/print-test.sh" \
     "$PROJECT_ROOT/src/scan/usb-detect.sh" \
     "$PROJECT_ROOT/src/scan/sane-detect.sh" \
+    "$PROJECT_ROOT/src/scan/scan-common.sh" \
     "$PROJECT_ROOT/src/scan/scan-flat.sh" \
     "$PROJECT_ROOT/src/scan/scan-adf.sh" \
     "$PROJECT_ROOT/src/scan/pdf-merge.sh" \
@@ -46,6 +41,21 @@ for required in \
     "$PROJECT_ROOT/config/onecloud-printer.conf"; do
     [[ -f "$required" ]] || die "required project file missing: $required"
 done
+
+command -v python3 >/dev/null 2>&1 || die "Python 3 is required for secure configuration reads"
+CONFIG_FILE=$(root_path /etc/onecloud-printer/onecloud-printer.conf)
+read_trusted_config "$CONFIG_FILE" parents || die "unsafe configuration directory"
+config_source=$(config_override_path)
+config_snapshot=
+if [[ -n $config_source && $config_source != "$CONFIG_FILE" ]]; then
+    config_snapshot=$(read_trusted_config "$config_source") || die "cannot import configuration"
+    (parse_config_contents "$config_source" "${config_snapshot%.}") || die "invalid import configuration"
+fi
+if [[ -e $CONFIG_FILE || -L $CONFIG_FILE ]]; then
+    deployed_snapshot=$(read_trusted_config "$CONFIG_FILE") || die "cannot validate deployed configuration"
+    (parse_config_contents "$CONFIG_FILE" "${deployed_snapshot%.}") || die "invalid deployed configuration"
+    [[ -z $config_snapshot || $config_snapshot == "$deployed_snapshot" ]] || die "import differs from existing configuration: $CONFIG_FILE"
+fi
 
 BACKUP_SCRIPT="$SCRIPT_DIR/backup.sh"
 INSTALL_ROOT=$(root_path /)
@@ -73,6 +83,7 @@ STATE_DIR=$(root_path /var/lib/onecloud-printer)
 REPORT_DIR="$STATE_DIR/reports"
 
 mkdir -p "$LIB_DIR" "$UNIT_DIR" "$UDEV_DIR" "$LOGROTATE_DIR" "$CONFIG_DIR" "$LOG_DIR" "$REPORT_DIR" "$STATE_DIR/backup" "$STATE_DIR/status.d"
+read_trusted_config "$CONFIG_FILE" parents || die "unsafe configuration directory"
 chmod 0750 "$CONFIG_DIR" "$LOG_DIR" "$STATE_DIR"
 chmod 0755 "$LIB_DIR"
 
@@ -84,6 +95,7 @@ install -m 0755 "$PROJECT_ROOT/src/build-detect.sh" "$LIB_DIR/build-detect.sh"
 for tool in usb-detect.sh cups-status.sh cups-setup.sh print-test.sh; do
     install -m 0755 "$PROJECT_ROOT/src/print/$tool" "$LIB_DIR/print/$tool"
 done
+install -m 0644 "$PROJECT_ROOT/src/scan/scan-common.sh" "$LIB_DIR/scan/scan-common.sh"
 for tool in usb-detect.sh sane-detect.sh scan-flat.sh scan-adf.sh pdf-merge.sh airsane-status.sh; do
     install -m 0755 "$PROJECT_ROOT/src/scan/$tool" "$LIB_DIR/scan/$tool"
 done
@@ -101,12 +113,19 @@ install -m 0644 "$SCRIPT_DIR/onecloud-diagnose.service" "$UNIT_DIR/onecloud-diag
 install -m 0644 "$SCRIPT_DIR/99-onecloud-printer.rules" "$UDEV_DIR/99-onecloud-printer.rules"
 install -m 0644 "$SCRIPT_DIR/logrotate.conf" "$LOGROTATE_DIR/onecloud-printer"
 
-CONFIG_FILE=${CONFIG_FILE:-"$CONFIG_DIR/onecloud-printer.conf"}
-if [[ ! -e "$CONFIG_FILE" ]]; then
-    install -m 0640 "$PROJECT_ROOT/config/onecloud-printer.conf" "$CONFIG_FILE"
+if [[ ! -e $CONFIG_FILE && ! -L $CONFIG_FILE ]]; then
+    temporary_config=$(mktemp "$CONFIG_DIR/.config.XXXXXX")
+    trap 'rm -f -- "$temporary_config"' EXIT
+    if [[ -n $config_snapshot ]]; then
+        printf '%s' "${config_snapshot%.}" > "$temporary_config"
+    else
+        cat -- "$PROJECT_ROOT/config/onecloud-printer.conf" > "$temporary_config"
+    fi
+    chmod 0640 "$temporary_config"
+    ln -T -- "$temporary_config" "$CONFIG_FILE" || die "configuration appeared during install: $CONFIG_FILE"
+    rm -f -- "$temporary_config"
+    trap - EXIT
 else
-    [[ ! -L "$CONFIG_FILE" ]] || die "refusing symlink config: $CONFIG_FILE"
-    [[ $(stat -c '%u' -- "$CONFIG_FILE") == 0 ]] || die "config must be owned by root: $CONFIG_FILE"
     log "preserving existing config: $CONFIG_FILE"
 fi
 

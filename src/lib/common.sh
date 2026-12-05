@@ -27,8 +27,34 @@ config_defaults() {
 }
 
 # One deployed path only. ONECLOUD_CONFIG is a test/development override.
+onecloud_root() {
+    local root=${OCP_ROOT:-${ONECLOUD_ROOT:-/}}
+    root=${root%/}
+    [[ -n $root ]] || root=/
+    printf '%s\n' "$root"
+}
+
+root_path() {
+    local relative=${1#/} root
+    root=$(onecloud_root)
+    if [[ $root == / ]]; then
+        printf '/%s\n' "$relative"
+    else
+        printf '%s/%s\n' "$root" "$relative"
+    fi
+}
+
+config_override_path() {
+    printf '%s\n' "${OCP_CONFIG_FILE:-${ONECLOUD_CONFIG:-${ONECLOUD_CONFIG_FILE:-}}}"
+}
+
 config_path() {
-    printf '%s\n' "${ONECLOUD_CONFIG:-/etc/onecloud-printer/onecloud-printer.conf}"
+    local path
+    path=$(config_override_path)
+    if [[ -z $path ]]; then
+        path=$(root_path /etc/onecloud-printer/onecloud-printer.conf)
+    fi
+    printf '%s\n' "$path"
 }
 
 config_key_allowed() {
@@ -39,15 +65,80 @@ config_key_allowed() {
     return 1
 }
 
-config_is_trusted_root_scope() {
-    local path=$1
-    (( EUID == 0 )) || return 0
-    [[ ! -L $path ]] || return 1
-    [[ $(stat -c '%u' -- "$path") == 0 ]] || return 1
-    local mode
-    mode=$(stat -c '%a' -- "$path")
-    (( (8#$mode & 8#022) == 0 )) || return 1
-    return 0
+# Walk from the root with pinned directory descriptors. Validate and read the
+# same regular file, and reject any replacement detected during the read.
+read_trusted_config() {
+    python3 -I - "$1" "${2:-read}" <<'PY_CONFIG'
+import os
+import stat
+import sys
+from contextlib import ExitStack
+
+path, operation = sys.argv[1:3]
+uid = os.geteuid()
+limit = 65536
+
+
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_uid, info.st_mode,
+            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+try:
+    parts = path.split('/')[1:]
+    if not path.startswith('/') or any(p in ('', '.', '..') for p in parts):
+        raise ValueError('expected an absolute path with no empty or dot components')
+    with ExitStack() as stack:
+        def open_fd(name, flags, parent=None):
+            fd = os.open(name, flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent)
+            stack.callback(os.close, fd)
+            return fd
+
+        flags = os.O_RDONLY | os.O_DIRECTORY
+        directory = open_fd('/', flags)
+        root_info = os.fstat(directory)
+        if root_info.st_uid != 0 or root_info.st_mode & 0o022:
+            raise ValueError('untrusted filesystem root')
+        links = []
+        for index, part in enumerate(parts[:-1]):
+            parent = directory
+            try:
+                directory = open_fd(part, flags, parent)
+            except FileNotFoundError:
+                if operation == 'parents':
+                    sys.exit(0)
+                raise
+            info = os.fstat(directory)
+            sticky_tmp = (index == 0 and part == 'tmp' and info.st_uid == 0
+                          and info.st_mode & stat.S_ISVTX)
+            if info.st_uid not in (0, uid) or (info.st_mode & 0o022 and not sticky_tmp):
+                raise ValueError('untrusted parent directory')
+            links.append((parent, part, info.st_dev, info.st_ino))
+
+        if operation == 'parents':
+            sys.exit(0)
+
+        name = parts[-1]
+        fd = open_fd(name, os.O_RDONLY | os.O_NONBLOCK, directory)
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_uid != uid or before.st_mode & 0o022:
+            raise ValueError('untrusted config owner, type or mode')
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            data = stream.read(limit + 1)
+        current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if identity(before) != identity(os.fstat(fd)) or identity(before) != identity(current):
+            raise ValueError('config changed during read')
+        for parent, part, dev, ino in links:
+            current = os.stat(part, dir_fd=parent, follow_symlinks=False)
+            if (current.st_dev, current.st_ino) != (dev, ino):
+                raise ValueError('parent directory changed during read')
+        if len(data) > limit or b'\0' in data:
+            raise ValueError('oversize config or NUL byte')
+        data.decode('utf-8')
+        sys.stdout.buffer.write(data + b'.')  # Preserve trailing newlines in Bash.
+except (OSError, ValueError) as error:
+    sys.exit(f'Refusing untrusted config file: {path}: {error}')
+PY_CONFIG
 }
 
 validate_config_value() {
@@ -56,11 +147,11 @@ validate_config_value() {
         AUTO_PRINT_TEST|AUTO_SCAN_TEST|AUTO_ADF_TEST)
             [[ $value == 0 || $value == 1 ]] ;;
         USB_WAIT_TIMEOUT)
-            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value <= 3600 )) ;;
+            [[ $value =~ ^[0-9]{1,4}$ ]] && (( 10#$value <= 3600 )) ;;
         RETRY_MAX_ATTEMPTS)
-            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value >= 1 && 10#$value <= 60 )) ;;
+            [[ $value =~ ^[0-9]{1,4}$ ]] && (( 10#$value >= 1 && 10#$value <= 60 )) ;;
         RETRY_BASE_DELAY_SECONDS|RETRY_MAX_DELAY_SECONDS)
-            [[ $value =~ ^[0-9]+$ ]] && (( 10#$value <= 300 )) ;;
+            [[ $value =~ ^[0-9]{1,4}$ ]] && (( 10#$value <= 300 )) ;;
         LOG_DIR|REPORT_DIR|STATUS_FILE|BACKUP_DIR)
             [[ $value == /* && $value != *$'\n'* && $value != *'..'* ]] ;;
         SOFTWARE_VERSION)
@@ -72,13 +163,14 @@ validate_config_value() {
 # Strict KEY=VALUE parser. No shell evaluation, command substitution, unknown
 # keys, duplicates, or indirect variables are accepted.
 parse_config_file() {
-    local path=$1 line key value lineno=0 seen
-    declare -gA ONECLOUD_CONFIG_SEEN=()
-    [[ -f $path ]] || { printf 'Config file not found: %s\n' "$path" >&2; return 1; }
-    config_is_trusted_root_scope "$path" || {
-        printf 'Refusing untrusted config file: %s\n' "$path" >&2
-        return 1
-    }
+    local contents
+    contents=$(read_trusted_config "$1") || return 1
+    parse_config_contents "$1" "${contents%.}"
+}
+
+parse_config_contents() {
+    local path=$1 contents=$2 line key value lineno=0
+    local -A seen=()
     while IFS= read -r line || [[ -n $line ]]; do
         lineno=$((lineno + 1))
         line=${line%$'\r'}
@@ -93,7 +185,7 @@ parse_config_file() {
             printf 'Unknown config key at %s:%s: %s\n' "$path" "$lineno" "$key" >&2
             return 1
         }
-        [[ -z ${ONECLOUD_CONFIG_SEEN[$key]+x} ]] || {
+        [[ -z ${seen[$key]+x} ]] || {
             printf 'Duplicate config key at %s:%s: %s\n' "$path" "$lineno" "$key" >&2
             return 1
         }
@@ -109,59 +201,123 @@ parse_config_file() {
             printf 'Invalid value at %s:%s: %s=%s\n' "$path" "$lineno" "$key" "$value" >&2
             return 1
         }
+        case $key in
+            USB_WAIT_TIMEOUT|RETRY_MAX_ATTEMPTS|RETRY_BASE_DELAY_SECONDS|RETRY_MAX_DELAY_SECONDS)
+                value=$((10#$value)) ;;
+        esac
         printf -v "$key" '%s' "$value"
-        ONECLOUD_CONFIG_SEEN[$key]=1
-    done < "$path"
-    if [[ -n ${ONECLOUD_CONFIG_SEEN[RETRY_BASE_DELAY_SECONDS]+x} && -n ${ONECLOUD_CONFIG_SEEN[RETRY_MAX_DELAY_SECONDS]+x} ]]; then
-        (( RETRY_BASE_DELAY_SECONDS <= RETRY_MAX_DELAY_SECONDS )) || {
-            printf 'Invalid retry delays: base exceeds maximum\n' >&2
-            return 1
-        }
-    fi
-    return 0
-}
-
-validate_config() {
-    local key
-    for key in "${!ONECLOUD_CONFIG_SEEN[@]}"; do
-        validate_config_value "$key" "${!key}" || return 1
-    done
+        seen[$key]=1
+    done <<< "$contents"
     return 0
 }
 
 # Precedence: built-in safe defaults < validated file < caller environment.
 load_config() {
-    local path key
-    declare -gA ONECLOUD_CONFIG_SEEN=()
-    declare -A overrides=()
-    local keys=(
-        AUTO_PRINT_TEST AUTO_SCAN_TEST AUTO_ADF_TEST USB_WAIT_TIMEOUT
-        RETRY_MAX_ATTEMPTS RETRY_BASE_DELAY_SECONDS RETRY_MAX_DELAY_SECONDS
-        LOG_DIR REPORT_DIR STATUS_FILE BACKUP_DIR SOFTWARE_VERSION
-    )
+    local path key entry
+    local -a overrides=()
+    local -a keys=("${ONECLOUD_CONFIG_ALLOWED_KEYS[@]}")
     for key in "${keys[@]}"; do
-        if [[ -v $key ]]; then overrides[$key]=${!key}; fi
+        if [[ -v $key ]]; then overrides+=("$key=${!key}"); fi
     done
     config_defaults
     path=$(config_path)
-    if [[ -f $path ]]; then
+    if [[ -e $path || -L $path || -n $(config_override_path) ]]; then
         parse_config_file "$path" || return 1
-    elif [[ -n ${ONECLOUD_CONFIG:-} ]]; then
-        printf 'Config file not found: %s\n' "$path" >&2
-        return 1
+
     fi
-    for key in "${!overrides[@]}"; do printf -v "$key" '%s' "${overrides[$key]}"; done
+    for key in LOG_DIR REPORT_DIR STATUS_FILE BACKUP_DIR; do
+        printf -v "$key" '%s' "$(root_path "${!key}")"
+    done
+    for entry in "${overrides[@]}"; do
+        printf -v "${entry%%=*}" '%s' "${entry#*=}"
+    done
     for key in "${keys[@]}"; do
         validate_config_value "$key" "${!key}" || {
             printf 'Invalid effective config: %s=%s\n' "$key" "${!key}" >&2
             return 1
         }
+        case $key in
+            USB_WAIT_TIMEOUT|RETRY_MAX_ATTEMPTS|RETRY_BASE_DELAY_SECONDS|RETRY_MAX_DELAY_SECONDS)
+                printf -v "$key" '%s' "$((10#${!key}))" ;;
+        esac
     done
     if (( RETRY_BASE_DELAY_SECONDS > RETRY_MAX_DELAY_SECONDS )); then
         printf 'Invalid retry delays: base exceeds maximum\n' >&2
         return 1
     fi
     return 0
+}
+
+load_service_config() {
+    local component=$1
+    if load_config; then
+        LOG_FILE="$LOG_DIR/$component.log"
+        return 0
+    fi
+    LOG_FILE=$(root_path "/var/log/onecloud-printer/$component.log")
+    SOFTWARE_VERSION=unknown
+    write_status "$component" FAIL 'configuration rejected; no device operation started' || true
+    return 78
+}
+
+write_status() {
+    local component=$1 state=$2 detail=${3-} status_dir file report_id created_at boot_id version
+    validate_state "$state" || return 2
+    status_dir=${ONECLOUD_STATUS_DIR:-$(root_path /var/lib/onecloud-printer/status.d)}
+    mkdir -p -- "$status_dir" 2>/dev/null || return 1
+    file="$status_dir/${component}.json"
+    report_id=$(uuid_generate)
+    created_at=$(timestamp_iso8601)
+    boot_id=$(get_boot_id)
+    version=$(get_software_version)
+    log "$component $state: $detail" || true
+    atomic_write_json "$file" "$(printf '{"report_id":"%s","created_at":"%s","boot_id":"%s","software_version":"%s","component":"%s","status":"%s","detail":"%s","complete":true}\n' \
+        "$(json_escape "$report_id")" "$(json_escape "$created_at")" \
+        "$(json_escape "$boot_id")" "$(json_escape "$version")" \
+        "$(json_escape "$component")" "$(json_escape "$state")" "$(json_escape "$detail")")"
+}
+
+log() {
+    local message=$*
+    [[ -n ${LOG_FILE:-} ]] || LOG_FILE=${LOG_DIR:-}/onecloud-printer.log
+    ONECLOUD_LOG_FILE="$LOG_FILE" log_message INFO "$message"
+}
+
+usb_target_present() {
+    local vid=${1:-04e8} pid=${2:-3419}
+    local root=${OCP_USB_SYSFS_ROOT:-${USB_SYSFS_ROOT:-/sys/bus/usb/devices}}
+    local vendor product vendor_id product_id
+    for vendor in "$root"/*/idVendor; do
+        product=${vendor%/*}/idProduct
+        [[ -r $vendor && -r $product ]] || continue
+        vendor_id=$(<"$vendor")
+        product_id=$(<"$product")
+        if [[ ${vendor_id%$'\r'} == "${vid,,}" && ${product_id%$'\r'} == "${pid,,}" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+wait_for_usb() {
+    local vid=${1:-04e8} pid=${2:-3419}
+    local attempt deadline=$((SECONDS + USB_WAIT_TIMEOUT))
+    local delay=$RETRY_BASE_DELAY_SECONDS remaining interval
+    for (( attempt=1; attempt<=RETRY_MAX_ATTEMPTS; attempt++ )); do
+        if usb_target_present "$vid" "$pid"; then
+            log "USB ${vid}:${pid} detected on attempt ${attempt}/${RETRY_MAX_ATTEMPTS}" || true
+            return 0
+        fi
+        remaining=$((deadline - SECONDS))
+        (( attempt < RETRY_MAX_ATTEMPTS && remaining > 0 )) || break
+        interval=$((delay < remaining ? delay : remaining))
+        if (( interval > 0 )); then sleep "$interval" || return 1; fi
+        (( SECONDS < deadline )) || break
+        delay=$((delay * 2))
+        if (( delay > RETRY_MAX_DELAY_SECONDS )); then delay=$RETRY_MAX_DELAY_SECONDS; fi
+    done
+    log "USB ${vid}:${pid} unavailable after ${attempt} attempt(s)" || true
+    return 1
 }
 
 is_valid_state() {
@@ -181,7 +337,7 @@ validate_state() {
 }
 
 json_escape() {
-    local value=${1-}
+    local value=${1-} code escape control
     value=${value//\\/\\\\}
     value=${value//\"/\\\"}
     value=${value//$'\n'/\\n}
@@ -189,6 +345,11 @@ json_escape() {
     value=${value//$'\t'/\\t}
     value=${value//$'\b'/\\b}
     value=${value//$'\f'/\\f}
+    for (( code=1; code<32; code++ )); do
+        printf -v escape '\\u%04x' "$code"
+        printf -v control '%b' "$escape"
+        value=${value//"$control"/"$escape"}
+    done
     printf '%s' "$value"
 }
 
@@ -234,11 +395,12 @@ get_software_version() {
 }
 
 log_message() {
-    local line
+    local line target
     line="$(timestamp_iso8601) [$1] ${*:2}"
-    if [[ ${ONECLOUD_LOG_TO_FILE:-1} == 1 && -n ${LOG_DIR:-} ]]; then
-        mkdir -p -- "$LOG_DIR" 2>/dev/null || true
-        printf '%s\n' "$line" >> "$LOG_DIR/onecloud-printer.log" 2>/dev/null || true
+    target=${ONECLOUD_LOG_FILE:-${LOG_FILE:-}}
+    if [[ ${ONECLOUD_LOG_TO_FILE:-1} == 1 && -n ${target:-} ]]; then
+        mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || true
+        printf '%s\n' "$line" >> "$target" 2>/dev/null || true
     fi
     printf '%s\n' "$line" >&2
 }

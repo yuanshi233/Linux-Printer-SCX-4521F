@@ -1,6 +1,6 @@
 # OneCloud Printer — Acceptance Checklist
 
-Each item is tracked with one of seven diagnostic states.
+The phase tables track device acceptance. Phase 0 records host inventory; later phases require evidence from the named target. Documentation checks record their own verification status.
 
 ## Diagnostic State Machine
 
@@ -14,15 +14,26 @@ Each item is tracked with one of seven diagnostic states.
 | SIMULATED | Passed in simulated environment only (NOT equal to on-device PASS) |
 | INCOMPLETE | Detection or report write incomplete |
 
-**Invariants**:
-- DETECTED ≠ PASS
-- SIMULATED ≠ on-device PASS
-- USB identification ≠ scan success
-- CUPS startup ≠ client print success
+Each item records its state independently. USB identification, SANE enumeration, actual scanning and ADF operation each require their own evidence. A successful CUPS start or IPP response establishes service readiness. Client printing requires a completed print job.
 
-Each item records its state independently.
+## Evidence Levels
 
----
+Record the tested revision or working-tree snapshot, environment and result for each check.
+
+| Level | Required evidence | Current evidence |
+|---|---|---|
+| IMPLEMENTED | The required code, tests or documentation exist. | Phase 1 foundation tooling, tests and bilingual documentation. |
+| SYNTAX_CHECKED | The shell scripts pass `bash -n` on the tested snapshot. | 2026-12-05 local run: `bash -n` passed for all 30 scripts. |
+| OFFLINE_TESTED | The automated fixture and mock tests pass, with root-only cases tracked separately. | 2026-12-05 local run: all seven suites passed, including services and the separate UID 0 configuration run. |
+| SIMULATED_INSTALL | Temporary-root install, installed entry points, uninstall, backup verification and restore pass. | 2026-12-05 local run: the install lifecycle suite and the standalone backup verification and restore check passed. |
+| ONECLOUD_DEVICE_TESTED | The named functional check passes on the OneCloud and its output is retained. | NOT_TESTED |
+| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | NOT_TESTED |
+| CLIENT_PRINT_TESTED | A real client completes a print job. | NOT_TESTED |
+| CLIENT_SCAN_TESTED | A real client completes a scan. | NOT_TESTED |
+
+[Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules and parses XML and workflow YAML.
+
+The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck passed for all 30 scripts. systemd unit verification, udev rule verification, XML parsing and YAML parsing also passed. The hosted Bash CI result for these changes is `NOT_RUN`. Device and client acceptance require their own runs.
 
 ## Phase 0: Environment Survey
 
@@ -31,37 +42,25 @@ Each item records its state independently.
 | 0.1 | CPU architecture confirmed (armhf) | DETECTED | Dual-core Cortex-A5 |
 | 0.2 | Memory confirmed (981 MiB) | DETECTED | |
 | 0.3 | Storage confirmed (6.9 GB eMMC, 5.5 GB avail) | DETECTED | |
-| 0.4 | USB controller confirmed (2× dwc2) | DETECTED | |
+| 0.4 | USB controller confirmed (2x dwc2) | DETECTED | |
 | 0.5 | Armbian version confirmed (25.11.0-trunk bookworm) | DETECTED | |
 | 0.6 | Kernel version confirmed (6.12.43-current-meson) | DETECTED | |
 | 0.7 | Network interface confirmed (eth0 UP) | DETECTED | |
 | 0.8 | USB printer identified (04e8:3419) | NOT_TESTED | Printer not connected during Phase 0 |
 
-## Evidence Levels
-
-| Level | Meaning |
-|---|---|
-| IMPLEMENTED | Code exists and is syntax-valid |
-| OFFLINE_TESTED | Automated offline test passed |
-| SIMULATED_INSTALL | Fake-root install/uninstall passed |
-| ONECLOUD_DEVICE_TESTED | Executed on the real OneCloud |
-| PRINTER_HARDWARE_TESTED | Executed against the real printer |
-| CLIENT_PRINT_TESTED | A real client printed successfully |
-| CLIENT_SCAN_TESTED | A real client scanned successfully |
-
 ## Phase 1: Project Foundation
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 1.1 | Directory structure exists | NOT_TESTED | |
+| 1.1 | Directory structure exists | NOT_TESTED | IMPLEMENTED; device acceptance not run |
 | 1.1a | Build environment detection output recorded | NOT_TESTED | |
-| 1.2 | systemd service files parse | NOT_TESTED | |
-| 1.3 | udev rules parse | NOT_TESTED | |
-| 1.4 | Config file templates parse | NOT_TESTED | |
+| 1.2 | systemd units load on OneCloud | NOT_TESTED | CI checks units with `systemd-analyze verify`; host activation is a separate check |
+| 1.3 | udev rule is accepted on OneCloud | NOT_TESTED | CI checks the rule with `udevadm verify`; host hotplug is a separate check |
+| 1.4 | Config file templates parse | NOT_TESTED | Offline suite covers config precedence, validation and secure reads |
 | 1.5 | Log/report directory writable | NOT_TESTED | |
-| 1.6 | One-click install passes | NOT_TESTED | OFFLINE_TESTED + SIMULATED_INSTALL only |
-| 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | SIMULATED_INSTALL evidence exists |
-| 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | SIMULATED_INSTALL evidence exists |
+| 1.6 | One-click install passes | NOT_TESTED | Temporary-root install is covered by `test/test_install.sh` |
+| 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | Covered by the installed entry-point test in `test/test_install.sh` |
+| 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | Covered by the installed entry-point test in `test/test_install.sh` |
 
 ## Phase 2: Print Driver
 
@@ -71,7 +70,7 @@ Each item records its state independently.
 | 2.2 | SpliX compiles on armhf | NOT_TESTED | Untested upstream |
 | 2.3 | PPD configured | NOT_TESTED | |
 | 2.4 | CUPS queue created | NOT_TESTED | |
-| 2.5 | CUPS service starts | NOT_TESTED | CUPS startup ≠ network print |
+| 2.5 | CUPS service starts | NOT_TESTED | Record network printing separately |
 | 2.6 | Test page prints | NOT_TESTED | |
 
 ## Phase 3: Network Printing
@@ -79,7 +78,7 @@ Each item records its state independently.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 3.1 | Avahi service running | NOT_TESTED | |
-| 3.2 | IPP endpoint responds | NOT_TESTED | IPP response ≠ client print |
+| 3.2 | IPP endpoint responds | NOT_TESTED | Record the completed client print job separately |
 | 3.3 | Windows client discovers printer | NOT_TESTED | |
 | 3.4 | Windows client prints successfully | NOT_TESTED | |
 | 3.5 | Android (Mopria) client discovers printer | NOT_TESTED | |
@@ -95,16 +94,16 @@ Each item records its state independently.
 |---|---|---|---|
 | 4.1 | SANE installed | NOT_TESTED | |
 | 4.2 | sane-find-scanner identifies scanner | NOT_TESTED | |
-| 4.3 | scanimage -L enumerates device | NOT_TESTED | Enumeration ≠ actual scan |
+| 4.3 | scanimage -L enumerates device | NOT_TESTED | Record an actual scan separately |
 | 4.4 | scanimage actual scan succeeds | NOT_TESTED | |
-| 4.5 | ADF multi-page scan succeeds | NOT_TESTED | Actual scan ≠ ADF scan |
+| 4.5 | ADF multi-page scan succeeds | NOT_TESTED | Record a multi-page ADF scan separately |
 
 ## Phase 5: Network Scanning
 
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 5.1 | AirSane compiles on armhf | NOT_TESTED | |
-| 5.2 | AirSane service starts | NOT_TESTED | Service start ≠ client scan |
+| 5.2 | AirSane service starts | NOT_TESTED | Record the completed client scan separately |
 | 5.3 | mDNS declares scan service | NOT_TESTED | |
 | 5.4 | Client discovers scanner via eSCL/AirScan | NOT_TESTED | |
 | 5.5 | Client scans successfully via eSCL/AirScan | NOT_TESTED | |
@@ -136,19 +135,23 @@ Each item records its state independently.
 | 7.4 | Uninstall outputs uninstall and restore report | NOT_TESTED | |
 | 7.5 | Autostart enabled | NOT_TESTED | |
 | 7.6 | Full diagnostics pass | NOT_TESTED | |
-| 7.7 | Chinese doc link check passes | NOT_VERIFIED | |
-| 7.8 | English doc link check passes | NOT_VERIFIED | |
+
+### Documentation checks
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 7.7 | Chinese documentation links | VERIFIED | Local relative links and heading anchors checked on 2026-12-05 |
+| 7.8 | English documentation links | VERIFIED | Local relative links and heading anchors checked on 2026-12-05 |
 
 ---
 
-## Summary
+## Device acceptance summary
 
 | Status | Count |
 |---|---|
 | DETECTED | 7 |
 | NOT_TESTED | 54 |
-| NOT_VERIFIED | 2 |
 | PASS | 0 |
 | FAIL | 0 |
 
-This checklist is a planning-stage artifact. No functional item has been verified on the real device beyond Phase 0 hardware observation.
+Phase 0 host inventory is the recorded device evidence. Functional OneCloud, SCX-4521F, ADF and real client acceptance remain `NOT_TESTED`.

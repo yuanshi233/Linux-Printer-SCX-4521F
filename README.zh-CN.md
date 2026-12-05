@@ -4,9 +4,7 @@
 
 基于 Armbian 的玩客云（OneCloud）网络打印与扫描服务器，通过 USB 连接 Samsung SCX-4521F 多功能一体机。
 
-**当前状态**：规划阶段；离线工具骨架已实现，但尚无真机验证。
-
-**验证边界**：离线实现和模拟安装已通过；玩客云真机、打印机识别、真实打印/扫描、ADF 和真实客户端仍为 NOT_TESTED。
+Phase 1 基础已实现。Phase 0 已采集玩客云主机信息，玩客云真机功能、SCX-4521F、ADF 和真实客户端仍待验收。
 
 - 主机硬件调查：**COMPLETED**
 - 打印机 USB 识别：**PENDING**
@@ -51,6 +49,16 @@
 - **架构已确认为 armhf**（非 ARM64）
 - **不使用 Docker**
 
+## 证据等级
+
+实现、语法检查、离线测试和模拟安装各自记录。真机验收分别记录玩客云功能、SCX-4521F 硬件、客户端打印和客户端扫描。检查范围与当前证据见 [验收清单](docs/acceptance-checklist.md#evidence-levels)。
+
+## 配置
+
+默认配置路径为 `/etc/onecloud-printer/onecloud-printer.conf`。安装和运行时按 `OCP_CONFIG_FILE`、`ONECLOUD_CONFIG`、`ONECLOUD_CONFIG_FILE` 的顺序选择第一个非空覆盖。其中 `OCP_CONFIG_FILE` 为主覆盖，后两项用于兼容旧配置。
+
+安装时，外部配置必须已存在。安装器校验后导入统一部署路径，若已有配置与导入内容不同则拒绝覆盖。运行时可显式覆盖读取路径。读取已存在的配置依赖 Python 3，安全读取器通过目录文件描述符逐级打开并校验路径。
+
 ## 路线图
 
 | Phase | 内容 | 状态 |
@@ -58,7 +66,7 @@
 | Phase 0 | 环境调查 | COMPLETED_WITH_PENDING_ITEM |
 | Phase 0a | 主机硬件调查 | COMPLETED |
 | Phase 0b | 打印机 USB 识别 | PENDING |
-| Phase 1 | 项目基础架构 | IMPLEMENTED / OFFLINE TESTS PASS |
+| Phase 1 | 项目基础架构 | IMPLEMENTED / 真机功能 NOT_TESTED |
 | Phase 2 | 打印驱动（SpliX） | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
 | Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
 | Phase 4 | 扫描驱动（SANE/xerox_mfp） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
@@ -104,4 +112,4 @@
 
 ## 贡献
 
-本项目处于规划阶段，暂不接受功能贡献。文档修正和风险补充欢迎提交。
+筹备真机验收期间暂缓功能贡献，欢迎提交文档修正和风险补充。

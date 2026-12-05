@@ -1,0 +1,123 @@
+name: Bash CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bash-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bash:
+    name: Shell and lifecycle checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Install validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            shellcheck libxml2-utils systemd udev python3 python3-yaml
+
+      - name: ShellCheck and Bash syntax
+        run: |
+          shopt -s globstar nullglob
+          scripts=( {install,src,test}/**/*.sh )
+          ((${#scripts[@]} > 0))
+          for script in "${scripts[@]}"; do
+            bash -n "$script"
+          done
+          shellcheck --severity=warning "${scripts[@]}"
+
+      - name: Automated tests, including simulated install and uninstall
+        run: |
+          shopt -s nullglob
+          tests=( test/test_*.sh )
+          ((${#tests[@]} > 0))
+          for test_script in "${tests[@]}"; do
+            printf '\n==> %s\n' "$test_script"
+            bash "$test_script"
+          done
+
+      - name: Configuration checks as root
+        run: sudo bash test/test_common.sh
+
+      - name: Backup verification and restore
+        run: |
+          root=$(mktemp -d)
+          trap 'rm -rf -- "$root"' EXIT
+          export OCP_BACKUP_ROOT="$root/backups"
+          config="$root/target/etc/onecloud-printer/onecloud-printer.conf"
+          mkdir -p "$(dirname "$config")"
+          printf 'original config\n' > "$root/original.conf"
+          printf 'changed config\n' > "$root/changed.conf"
+          cp "$root/original.conf" "$config"
+          backup_dir=$(
+            bash install/backup.sh --root "$root/target" --label ci --path etc/onecloud-printer
+          )
+          bash install/backup.sh --verify "$backup_dir"
+          cp "$root/changed.conf" "$config"
+          bash install/restore.sh --root "$root/target" --verify-only "$backup_dir"
+          cmp "$root/changed.conf" "$config"
+          bash install/restore.sh --root "$root/target" "$backup_dir"
+          cmp "$root/original.conf" "$config"
+
+      - name: systemd unit verification
+        run: |
+          shopt -s nullglob
+          units=( install/*.service )
+          ((${#units[@]} > 0))
+          for unit in "${units[@]}"; do
+            printf '\n==> %s\n' "$unit"
+            systemd-analyze verify "$unit"
+          done
+
+      - name: udev rule verification
+        run: |
+          shopt -s nullglob
+          rules=( install/*.rules )
+          ((${#rules[@]} > 0))
+          for rule in "${rules[@]}"; do
+            printf '\n==> %s\n' "$rule"
+            udevadm verify "$rule"
+          done
+
+      - name: XML parsing
+        run: |
+          shopt -s globstar nullglob
+          xml_files=( config/**/*.xml )
+          ((${#xml_files[@]} > 0))
+          xmllint --noout "${xml_files[@]}"
+
+      - name: Workflow YAML parsing
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          workflows = Path(".github/workflows")
+          for path in sorted([*workflows.glob("*.yml"), *workflows.glob("*.yaml")]):
+              with path.open(encoding="utf-8") as stream:
+                  yaml.safe_load(stream)
+          PY
+
+      - name: Repository whitespace checks
+        run: git show --format= --diff-merges=first-parent --check HEAD

@@ -2,8 +2,11 @@
 set -euo pipefail
 
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-TMP=$(mktemp -d)
-trap 'chmod -R u+w -- "$TMP" 2>/dev/null || true; rm -rf -- "$TMP"' EXIT
+TMP_ROOT=$(mktemp -d)
+TMP="$TMP_ROOT/private"
+mkdir -p "$TMP"
+chmod 0700 "$TMP"
+trap 'chmod -R u+w -- "$TMP" 2>/dev/null || true; rm -rf -- "$TMP_ROOT"' EXIT
 
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok - %s\n' "$*"; }
@@ -74,37 +77,74 @@ if ONECLOUD_CONFIG="$TMP/injection.conf" bash -c 'source "$0"; load_config' "$RO
 [[ ! -e "$TMP/injected" ]] || fail 'config was executed'
 pass 'unknown, duplicate, and executable config values are rejected'
 
-ln -s "$TMP/precedence.conf" "$TMP/link.conf"
-if bash -c 'source "$0"; EUID=0; config_is_trusted_root_scope "$1"' "$ROOT/src/lib/common.sh" "$TMP/link.conf" 2>/dev/null; then fail 'symlink config accepted by root trust check'; fi
-pass 'symlink config rejected under root scope'
+expect_rejected_config() {
+    if OCP_CONFIG_FILE="$1" bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then
+        fail "untrusted config accepted: $1"
+    fi
+}
 
-# Root privileges are required to verify ownership and permission boundaries.
-# Run real UID 0 checks in a user namespace; environment shims are not trust.
-if unshare -r true 2>/dev/null; then
-    cfg="$TMP/unsafe-mode.conf"
-    printf 'AUTO_PRINT_TEST=0\n' > "$cfg"
-    chmod 0640 "$cfg"
-    unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg" || fail 'safe root-owned config rejected'
-    chmod 0660 "$cfg"
-    if unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg" 2>/dev/null; then
-        fail 'root accepted group-writable config'
-    fi
-    chmod 0640 "$cfg"
-    pass 'root permission boundary rejects group-writable config'
-    # Backup first, then make it non-root-owned and reject it.
-    cfg_owner="$TMP/owner.conf"
-    printf 'AUTO_PRINT_TEST=0\n' > "$cfg_owner"
-    if chown 65534:65534 "$cfg_owner" 2>/dev/null; then
-        if unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; load_config' "$ROOT/src/lib/common.sh" "$cfg_owner" 2>/dev/null; then
-            fail 'root accepted non-root-owned config'
-        fi
-        pass 'root ownership boundary rejects non-root-owned config'
-    else
-        printf 'SKIP root ownership boundary (chown unavailable)\n'
-    fi
+ln -s "$TMP/precedence.conf" "$TMP/link.conf"
+ln -s "$TMP" "$TMP_ROOT/parent-link"
+expect_rejected_config "$TMP/link.conf"
+expect_rejected_config "$TMP_ROOT/parent-link/precedence.conf"
+mkdir "$TMP/shared"
+cp "$TMP/precedence.conf" "$TMP/shared/config"
+chmod 0777 "$TMP/shared"
+expect_rejected_config "$TMP/shared/config"
+chmod 0660 "$TMP/precedence.conf"
+expect_rejected_config "$TMP/precedence.conf"
+chmod 0640 "$TMP/precedence.conf"
+pass 'file and directory symlinks and group/world writable paths rejected'
+
+if (( EUID == 0 )); then
+    cp "$TMP/precedence.conf" "$TMP/owner.conf"
+    chown 65534:65534 "$TMP/owner.conf"
+    expect_rejected_config "$TMP/owner.conf"
+    mkdir "$TMP/foreign-owner"
+    cp "$TMP/precedence.conf" "$TMP/foreign-owner/config"
+    chown 65534:65534 "$TMP/foreign-owner"
+    expect_rejected_config "$TMP/foreign-owner/config"
+    pass 'root rejects non-root-owned config and parent'
 else
-    printf 'SKIP root permission boundary (unshare unavailable)\n'
+    printf 'SKIP root ownership boundary (requires UID 0)\n'
 fi
+
+result=$(OCP_CONFIG_FILE="$TMP/precedence.conf" ONECLOUD_CONFIG="$TMP/unknown.conf" ONECLOUD_CONFIG_FILE="$TMP/duplicate.conf" \
+    bash -c 'source "$0"; load_config; printf "%s" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
+assert_eq "$result" "$TMP/log-file"
+pass 'OCP_CONFIG_FILE takes precedence over both legacy path variables'
+
+# Replace the pathname immediately after reading the opened file. The
+# instrumented interpreter runs the production reader with one deterministic swap.
+cp "$TMP/precedence.conf" "$TMP/race.conf"
+printf 'SOFTWARE_VERSION=replacement\n' > "$TMP/race.conf.replacement"
+mkdir "$TMP/bin"
+export REAL_PYTHON
+REAL_PYTHON=$(command -v python3)
+cat > "$TMP/bin/python3" <<'RACE_SH'
+#!/usr/bin/env bash
+exec "$REAL_PYTHON" -I -c '
+import os, sys
+from unittest.mock import patch
+real_stat = os.stat
+
+def replace_before_stat(path, *args, **kwargs):
+    if path == "race.conf" and kwargs.get("follow_symlinks") is False:
+        os.replace(sys.argv[1] + ".replacement", sys.argv[1])
+    return real_stat(path, *args, **kwargs)
+
+with patch("os.stat", replace_before_stat):
+    exec(compile(sys.stdin.buffer.read(), "<config reader>", "exec"))
+' "$3" "$4"
+RACE_SH
+chmod 0755 "$TMP/bin/python3"
+if PATH="$TMP/bin:$PATH" OCP_CONFIG_FILE="$TMP/race.conf" \
+    bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2> "$TMP/race-error"; then
+    fail 'configuration replacement was accepted'
+fi
+assert_file_contains "$TMP/race-error" 'config changed during read'
+assert_file_contains "$TMP/race.conf" 'SOFTWARE_VERSION=replacement'
+pass 'configuration replacement during a pinned read is rejected'
 
 pass 'config defaults and file loading'
 
@@ -140,5 +180,42 @@ assert_file_contains "$TMP/reports/interrupted.json" '"incomplete_marker": true'
 find "$TMP/reports" -name '*.partial.*' -print -quit | grep -q . || fail 'partial copy not retained'
 find "$TMP/reports" -name 'recovered-*.json' -print -quit | grep -q . || fail 'orphan marker missing'
 pass 'previous incomplete report and orphan temp are marked INCOMPLETE'
+
+# Public service helpers: stable JSON status and bounded USB wait.
+export ONECLOUD_STATUS_DIR="$TMP/status-d"
+export ONECLOUD_LOG_TO_FILE=0
+REPORT_DIR="$TMP/reports"
+write_status printer DETECTED 'quote="ok"'
+python3 - "$TMP/status-d/printer.json" <<'PY_STATUS'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as f:
+    doc=json.load(f)
+assert doc["component"] == "printer"
+assert doc["status"] == "DETECTED"
+assert doc["detail"] == 'quote="ok"'
+assert doc["boot_id"]
+assert doc["report_id"]
+PY_STATUS
+mkdir -p "$TMP/usb-present/1-1"
+printf '04e8\r\n' > "$TMP/usb-present/1-1/idVendor"
+printf '3419\r\n' > "$TMP/usb-present/1-1/idProduct"
+USB_SYSFS_ROOT="$TMP/usb-present" USB_WAIT_TIMEOUT=1 RETRY_MAX_ATTEMPTS=2 RETRY_BASE_DELAY_SECONDS=0 RETRY_MAX_DELAY_SECONDS=0 wait_for_usb 04e8 3419
+pass 'write_status emits escaped component JSON and bounded USB wait detects a fixture'
+
+(
+    count=0
+    usb_target_present() { count=$((count + 1)); return 1; }
+    if USB_WAIT_TIMEOUT=3600 RETRY_MAX_ATTEMPTS=3 RETRY_BASE_DELAY_SECONDS=0 RETRY_MAX_DELAY_SECONDS=0 wait_for_usb; then
+        fail 'missing USB unexpectedly detected'
+    fi
+    assert_eq "$count" 3
+    count=0
+    sleep() { SECONDS=$((SECONDS + $1)); }
+    if USB_WAIT_TIMEOUT=1 RETRY_MAX_ATTEMPTS=10 RETRY_BASE_DELAY_SECONDS=2 RETRY_MAX_DELAY_SECONDS=4 wait_for_usb; then
+        fail 'missing USB unexpectedly detected before deadline'
+    fi
+    assert_eq "$count" 1
+)
+pass 'USB retries stop at the attempt cap or the deadline'
 
 printf 'All common tests passed.\n'

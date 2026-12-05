@@ -4,9 +4,7 @@
 
 Armbian-based network print and scan server for Xunlei OneCloud, connecting Samsung SCX-4521F MFP via USB.
 
-**Current status**: Planning phase; offline tooling exists, but no device validation has been completed.
-
-**Verification boundary**: offline implementation and simulated installs pass. OneCloud device testing, printer identification, real printing/scans, ADF, and real clients remain NOT_TESTED.
+The Phase 1 foundation is implemented. Phase 0 recorded the OneCloud host inventory. Functional OneCloud checks, the SCX-4521F, ADF and real clients await on-device acceptance.
 
 - Host hardware survey: **COMPLETED**
 - Printer USB identification: **PENDING**
@@ -51,6 +49,16 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 - **Architecture confirmed as armhf** (not ARM64)
 - **No Docker**
 
+## Evidence Levels
+
+Implementation, syntax checks, offline tests and simulated installation have separate evidence. On-device acceptance tracks OneCloud behavior, SCX-4521F hardware, client printing and client scanning independently. See the [acceptance checklist](docs/acceptance-checklist.md#evidence-levels) for scope and current evidence.
+
+## Configuration
+
+The default configuration path is `/etc/onecloud-printer/onecloud-printer.conf`. At install time and runtime, the first nonempty override wins in this order: `OCP_CONFIG_FILE`, `ONECLOUD_CONFIG`, `ONECLOUD_CONFIG_FILE`. The first is the primary override and the other two are legacy aliases.
+
+An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors.
+
 ## Roadmap
 
 | Phase | Content | Status |
@@ -58,7 +66,7 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 | Phase 0 | Environment survey | COMPLETED_WITH_PENDING_ITEM |
 | Phase 0a | Host hardware survey | COMPLETED |
 | Phase 0b | Printer USB identification | PENDING |
-| Phase 1 | Project foundation architecture | IMPLEMENTED / OFFLINE TESTS PASS |
+| Phase 1 | Project foundation architecture | IMPLEMENTED / ON-DEVICE FUNCTION NOT_TESTED |
 | Phase 2 | Print driver (SpliX) | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
 | Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
 | Phase 4 | Scan driver (SANE/xerox_mfp) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
@@ -104,4 +112,4 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Contributing
 
-This project is in the planning phase and does not accept feature contributions at this time. Documentation corrections and risk register additions are welcome.
+Feature contributions are paused while the project prepares for on-device acceptance. Documentation corrections and risk register additions are welcome.

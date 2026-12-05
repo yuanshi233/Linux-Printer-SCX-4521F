@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_PREFIX="${OCP_ROOT:-/}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 PROJECT_ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
 SERVICE_DIR="$SCRIPT_DIR"
@@ -57,7 +56,8 @@ for service in printer scan diagnose; do
     assert_not_contains "$file" 'Wants='
     assert_contains "$file" 'StartLimitBurst='
     assert_contains "$file" 'StartLimitIntervalSec='
-    assert_contains "$file" 'Restart=on-failure'
+    assert_contains "$file" 'Restart=no'
+    assert_not_contains "$file" 'RemainAfterExit=yes'
 done
 assert_contains "$SERVICE_DIR/onecloud-diagnose.service" 'Type=oneshot'
 assert_contains "$SERVICE_DIR/onecloud-diagnose.service" 'StateDirectory=onecloud-printer'
@@ -166,6 +166,10 @@ LIVE_ROOT="$TMP_ROOT/live"
 mkdir -p "$LIVE_ROOT/usr/bin" "$LIVE_ROOT/etc/systemd/system" "$LIVE_ROOT/var/lib/onecloud-printer"
 preserved_unit="$LIVE_ROOT/etc/systemd/system/cups.service"
 printf 'system cups unit\n' > "$preserved_unit"
+for service_config in cups/cupsd.conf sane.d/dll.conf avahi/avahi-daemon.conf; do
+    mkdir -p -- "$LIVE_ROOT/etc/${service_config%/*}"
+    printf 'existing %s\n' "$service_config" > "$LIVE_ROOT/etc/$service_config"
+done
 OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/install.sh" >/dev/null
 [[ -f "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "printer unit not installed"
@@ -185,7 +189,6 @@ pass "install in fake root"
 
 
 # Execute the real installed diagnostic; no stub is accepted.
-DIAG_LOG="$LIVE_ROOT/var/log/onecloud-printer"
 OCP_ROOT="$LIVE_ROOT" ONECLOUD_CONFIG="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ONECLOUD_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ONECLOUD_LOG_TO_FILE=0 ONECLOUD_BOOT_ID_FILE="$TMP_ROOT/boot_id" ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/installed-diagnose.json" bash "$LIVE_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run > "$TMP_ROOT/installed-diagnose.out"
 python3 - "$TMP_ROOT/installed-diagnose.json" <<'PY'
 import json,sys
@@ -199,7 +202,7 @@ pass "installed diagnostic runs with installed common library"
 # Installed config controls the installed service/diagnostic, not a second legacy path.
 sed -i "s|^SOFTWARE_VERSION=.*|SOFTWARE_VERSION=installed-version|" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf"
 [[ $(grep -c "^SOFTWARE_VERSION=installed-version$" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf") == 1 ]] || fail 'installed config update failed'
-ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/installed-config-report.json" ONECLOUD_CONFIG="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" bash "$LIVE_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run >/dev/null
+OCP_ROOT="$LIVE_ROOT" ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/installed-config-report.json" bash "$LIVE_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run >/dev/null
 python3 - "$TMP_ROOT/installed-config-report.json" <<'PY'
 import json,sys
 with open(sys.argv[1], encoding="utf-8") as f: doc=json.load(f)
@@ -207,13 +210,39 @@ assert doc["software_version"] == "installed-version"
 PY
 pass "installed diagnostic reads the deployed config path"
 
-# Ownership checks run only when the fake root supports chown to another UID.
-if unshare -r true 2>/dev/null; then
-    unshare -r bash -c 'source "$0"; ONECLOUD_CONFIG="$1"; [[ $(stat -c %u -- "$1") == 0 ]] && config_is_trusted_root_scope "$1"' "$LIVE_ROOT/usr/local/lib/onecloud-printer/lib/common.sh" "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" || fail 'root ownership check rejects deployed config'
-    pass 'root ownership check accepts deployed config'
-else
-    printf 'SKIP root ownership namespace test (unshare unavailable)\n'
+# Refuse a redirected config directory even when the config file is absent.
+REDIRECT_ROOT="$TMP_ROOT/redirect"
+mkdir -p "$REDIRECT_ROOT/etc" "$TMP_ROOT/redirect-outside"
+ln -s "$TMP_ROOT/redirect-outside" "$REDIRECT_ROOT/etc/onecloud-printer"
+if OCP_ROOT="$REDIRECT_ROOT" OCP_SKIP_SYSTEMD=1 bash "$SERVICE_DIR/install.sh" > "$TMP_ROOT/redirect.log" 2>&1; then
+    fail 'install accepted a redirected configuration directory'
 fi
+grep -Fq 'unsafe configuration directory' "$TMP_ROOT/redirect.log"
+[[ -z $(find "$TMP_ROOT/redirect-outside" -mindepth 1 -print -quit) ]] || fail 'install wrote outside the target config directory'
+pass 'install rejects a parent symlink before creating the config'
+
+# Import consumes a validated snapshot and all installed entry points use the canonical path.
+CUSTOM_ROOT="$TMP_ROOT/custom"
+custom_config="$TMP_ROOT/custom.conf"
+printf 'SOFTWARE_VERSION=custom-import\n' > "$custom_config"
+OCP_ROOT="$CUSTOM_ROOT" OCP_CONFIG_FILE="$custom_config" OCP_SKIP_SYSTEMD=1 \
+    bash "$SERVICE_DIR/install.sh" >/dev/null
+cmp "$custom_config" "$CUSTOM_ROOT/etc/onecloud-printer/onecloud-printer.conf"
+printf 'SOFTWARE_VERSION=changed-source\n' > "$custom_config"
+OCP_ROOT="$CUSTOM_ROOT" ONECLOUD_DRY_RUN_REPORT="$TMP_ROOT/custom-report.json" \
+    bash "$CUSTOM_ROOT/usr/local/lib/onecloud-printer/service-diagnose.sh" --dry-run >/dev/null
+python3 - "$TMP_ROOT/custom-report.json" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding='utf-8') as stream:
+    assert json.load(stream)['software_version'] == 'custom-import'
+PY
+if OCP_ROOT="$CUSTOM_ROOT" OCP_CONFIG_FILE="$custom_config" OCP_SKIP_SYSTEMD=1 \
+    bash "$SERVICE_DIR/install.sh" > "$TMP_ROOT/custom-conflict.log" 2>&1; then
+    fail 'install overwrote deployed settings with a different source'
+fi
+grep -Fq 'import differs from existing configuration' "$TMP_ROOT/custom-conflict.log"
+grep -Fxq 'SOFTWARE_VERSION=custom-import' "$CUSTOM_ROOT/etc/onecloud-printer/onecloud-printer.conf"
+pass 'custom config is imported into the canonical path; conflicting re-import is rejected'
 
 OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/uninstall.sh" >/dev/null
@@ -222,6 +251,9 @@ OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backu
 [[ -f "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]] || fail "uninstall removed preserved config"
 [[ -d "$LIVE_ROOT/var/lib/onecloud-printer/backup" ]] || fail "uninstall removed backup"
 grep -Fq 'system_packages_removed=NONE' "$LIVE_ROOT/var/lib/onecloud-printer/reports/"uninstall-*.txt || fail "uninstall report incorrect"
-pass "uninstall scope and report"
+for service_config in cups/cupsd.conf sane.d/dll.conf avahi/avahi-daemon.conf; do
+    grep -Fxq "existing $service_config" "$LIVE_ROOT/etc/$service_config" || fail "original config changed: $service_config"
+done
+pass "uninstall scope and report; existing CUPS/SANE/Avahi configuration preserved"
 
 printf 'all install/lifecycle tests passed\n'
