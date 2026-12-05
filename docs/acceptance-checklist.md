@@ -1,6 +1,6 @@
 # OneCloud Printer — Acceptance Checklist
 
-The phase tables track device acceptance. Phase 0 records host inventory; later phases require evidence from the named target. Documentation checks record their own verification status.
+The phase tables track device acceptance. On-device evidence below was recorded on 2026-12-05 at baseline `b3714c0`. Documentation checks record their own verification status.
 
 ## Diagnostic State Machine
 
@@ -14,7 +14,7 @@ The phase tables track device acceptance. Phase 0 records host inventory; later 
 | SIMULATED | Passed in simulated environment only (NOT equal to on-device PASS) |
 | INCOMPLETE | Detection or report write incomplete |
 
-Each item records its state independently. USB identification, SANE enumeration, actual scanning and ADF operation each require their own evidence. A successful CUPS start or IPP response establishes service readiness. Client printing requires a completed print job.
+Each item records its state independently. USB identification, SANE enumeration, actual scanning and ADF operation each require their own evidence. IPP `completed` and `job-impressions-completed` establish the CUPS job result. Physical print acceptance requires observed paper output.
 
 ## Evidence Levels
 
@@ -26,9 +26,9 @@ Record the tested revision or working-tree snapshot, environment and result for 
 | SYNTAX_CHECKED | The shell scripts pass `bash -n` on the tested snapshot. | 2026-12-05 local run: `bash -n` passed for all 30 scripts. |
 | OFFLINE_TESTED | The automated fixture and mock tests pass, with root-only cases tracked separately. | 2026-12-05 local run: all seven suites passed, including services and the separate UID 0 configuration run. |
 | SIMULATED_INSTALL | Temporary-root install, installed entry points, uninstall, backup verification and restore pass. | 2026-12-05 local run: the install lifecycle suite and the standalone backup verification and restore check passed. |
-| ONECLOUD_DEVICE_TESTED | The named functional check passes on the OneCloud and its output is retained. | NOT_TESTED |
-| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | NOT_TESTED |
-| CLIENT_PRINT_TESTED | A real client completes a print job. | NOT_TESTED |
+| ONECLOUD_DEVICE_TESTED | The named functional check passes on the OneCloud and its output is retained. | Live deployment, service startup, configuration and report I/O, udev rule matching, and the SpliX native build verified. |
+| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | USB identity confirmed and a real USB queue exercised. Physical output and scanning remain `NOT_TESTED`. |
+| CLIENT_PRINT_TESTED | A real client submits a job and physical output is observed. | Windows curl and WSL Ubuntu IPP jobs completed. Physical output remains `NOT_TESTED`. |
 | CLIENT_SCAN_TESTED | A real client completes a scan. | NOT_TESTED |
 
 [Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules and parses XML and workflow YAML.
@@ -46,47 +46,56 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 | 0.5 | Armbian version confirmed (25.11.0-trunk bookworm) | DETECTED | |
 | 0.6 | Kernel version confirmed (6.12.43-current-meson) | DETECTED | |
 | 0.7 | Network interface confirmed (eth0 UP) | DETECTED | |
-| 0.8 | USB printer identified (04e8:3419) | NOT_TESTED | Printer not connected during Phase 0 |
+| 0.8 | USB printer identified (04e8:3419) | DETECTED | SCX-4x21 Series. Phase 0 is `COMPLETED`. |
 
 ## Phase 1: Project Foundation
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 1.1 | Directory structure exists | NOT_TESTED | IMPLEMENTED; device acceptance not run |
-| 1.1a | Build environment detection output recorded | NOT_TESTED | |
-| 1.2 | systemd units load on OneCloud | NOT_TESTED | CI checks units with `systemd-analyze verify`; host activation is a separate check |
-| 1.3 | udev rule is accepted on OneCloud | NOT_TESTED | CI checks the rule with `udevadm verify`; host hotplug is a separate check |
-| 1.4 | Config file templates parse | NOT_TESTED | Offline suite covers config precedence, validation and secure reads |
-| 1.5 | Log/report directory writable | NOT_TESTED | |
-| 1.6 | One-click install passes | NOT_TESTED | Temporary-root install is covered by `test/test_install.sh` |
-| 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | Covered by the installed entry-point test in `test/test_install.sh` |
-| 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | Covered by the installed entry-point test in `test/test_install.sh` |
+| 1.1 | Directory structure exists | PASS | Live deployment verified |
+| 1.1a | Build environment detection output recorded | PASS | `armhf`, `arm-linux-gnueabihf`, 32-bit |
+| 1.2 | systemd unit verification and startup on OneCloud | PASS | `systemd-analyze verify` passed. Diagnose and printer units started successfully. |
+| 1.3 | udev rule matches the real USB device | PASS | `udevadm info` showed the expected `SYSTEMD_WANTS` |
+| 1.4 | Deployed configuration read and write | PASS | Verified on OneCloud |
+| 1.5 | Report read and write | PASS | Verified on OneCloud |
+| 1.5a | Log directory writable | NOT_TESTED | Report I/O verified separately |
+| 1.6 | Live installation | PASS | Live deployment completed |
+| 1.6a | One-click install in a clean environment | NOT_TESTED | Temporary-root install is covered by `test/test_install.sh` |
+| 1.7 | Installed diagnostic loads installed common library | NOT_TESTED | Covered by the offline installed-entry-point test |
+| 1.8 | Single config path is read by installed diagnostic | NOT_TESTED | Exact path selection is covered by the offline installed-entry-point test |
+| 1.9 | Physical USB hotplug triggers the unit | NOT_TESTED | |
+| 1.10 | Service startup after reboot | NOT_TESTED | |
 
 ## Phase 2: Print Driver
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 2.1 | USB confirms 04e8:3419 | NOT_TESTED | |
-| 2.2 | SpliX compiles on armhf | NOT_TESTED | Untested upstream |
-| 2.3 | PPD configured | NOT_TESTED | |
-| 2.4 | CUPS queue created | NOT_TESTED | |
-| 2.5 | CUPS service starts | NOT_TESTED | Record network printing separately |
-| 2.6 | Test page prints | NOT_TESTED | |
+| 2.1 | USB confirms 04e8:3419 | PASS | SCX-4x21 Series |
+| 2.2 | SpliX compiles natively on armhf | PASS | SpliX `2.0.0+svn315-7` from a signed Debian source index built `rastertoqpdl` and `pstoqpdl`. `file` identified both as ELF 32-bit ARM EABI5 hard-float. The tested queue continued to use the installed Debian package. |
+| 2.3 | PPD configured | PASS | Exact SCX-4521F PPD from Debian armhf SpliX `2.0.0+svn315-7` |
+| 2.4 | CUPS queue created | PASS | `onecloud-scx4521f` uses real USB hardware |
+| 2.5 | CUPS service starts | PASS | `2.4.2-3+deb12u11` |
+| 2.6 | Physical test page observed | NOT_TESTED | Local job #1 reached IPP `completed` with `job-impressions-completed=1` |
 
 ## Phase 3: Network Printing
 
+Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Remote administration is disabled.
+
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 3.1 | Avahi service running | NOT_TESTED | |
-| 3.2 | IPP endpoint responds | NOT_TESTED | Record the completed client print job separately |
-| 3.3 | Windows client discovers printer | NOT_TESTED | |
-| 3.4 | Windows client prints successfully | NOT_TESTED | |
+| 3.1 | Avahi service running and DNS-SD publication | PASS | `_ipp._tcp` and `_universal._sub._ipp._tcp` verified on `eth0` IPv4 |
+| 3.2 | IPP endpoint responds over LAN | PASS | Direct IPP queries from Windows native curl and WSL Ubuntu succeeded |
+| 3.3 | Windows system IPP queue setup | FAIL | Queue addition returned `0x80070005` |
+| 3.4 | Physical print from the Windows system queue | NOT_TESTED | System queue setup failed |
 | 3.5 | Android (Mopria) client discovers printer | NOT_TESTED | |
-| 3.6 | Android (Mopria) client prints successfully | NOT_TESTED | |
+| 3.6 | Android (Mopria) physical print | NOT_TESTED | |
 | 3.7 | iOS/macOS (AirPrint) client discovers printer | NOT_TESTED | |
-| 3.8 | iOS/macOS (AirPrint) client prints successfully | NOT_TESTED | |
-| 3.9 | Linux client discovers printer | NOT_TESTED | |
-| 3.10 | Linux client prints successfully | NOT_TESTED | |
+| 3.8 | iOS/macOS (AirPrint) physical print | NOT_TESTED | |
+| 3.9 | Linux client connects to the IPP endpoint | PASS | WSL Ubuntu queried the queue over LAN |
+| 3.10 | Linux client physical print | NOT_TESTED | Paper output from job #3 has not been observed |
+| 3.11 | Windows client receives DNS-SD PTR | PASS | Independently received the mDNS PTR |
+| 3.12 | Windows native curl IPP job completes | PASS | Job #2 reached IPP `completed` with `job-impressions-completed=1` |
+| 3.13 | WSL Ubuntu IPP job completes over LAN | PASS | Job #3 reached IPP `completed` with `job-impressions-completed=1` |
 
 ## Phase 4: Scan Driver
 
@@ -149,9 +158,9 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 
 | Status | Count |
 |---|---|
-| DETECTED | 7 |
-| NOT_TESTED | 54 |
-| PASS | 0 |
-| FAIL | 0 |
+| DETECTED | 8 |
+| NOT_TESTED | 41 |
+| PASS | 18 |
+| FAIL | 1 |
 
-Phase 0 host inventory is the recorded device evidence. Functional OneCloud, SCX-4521F, ADF and real client acceptance remain `NOT_TESTED`.
+Phase 0 is complete. Phase 1 has live deployment evidence. Phases 2–3 have native-build, protocol and CUPS job evidence. Physical output, Windows system printing, Android, AirPrint, and scanning remain unverified.

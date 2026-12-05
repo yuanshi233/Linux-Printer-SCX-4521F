@@ -4,7 +4,7 @@
 
 **项目目标**：将 Samsung SCX-4521F 通过 USB 接入 Armbian 玩客云，改造成一台能够自动启动、无人值守、局域网打印、局域网扫描的完整网络多功能打印服务器。
 
-Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 SCX-4521F 的真机功能验收仍为 `NOT_TESTED`。
+真机证据基线为 `b3714c0`（2026-12-05）。Phase 0 已完成。Phase 1–3 已取得真机部署、原生编译和 IPP 作业证据。详细结果见 [验收清单](acceptance-checklist.md)。
 
 **架构确认**（Phase 0 真机检测）：armhf / ARMv7（32 位），非 ARM64。
 
@@ -47,7 +47,7 @@ Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 
 | 操作系统 | Armbian 25.11 (Debian 12) | Phase 0 已确认 |
 | 架构 | armhf / ARMv7 | Phase 0 真机检测确认 |
 | 打印框架 | CUPS | Debian 原生包，低内存占用 |
-| 打印驱动 | SpliX（首选候选） | SCX-4521F 在支持列表中，状态 Untested |
+| 打印驱动 | SpliX | Debian armhf 包已用于真实 SCX-4521F USB 队列，源码原生编译通过 |
 | 备选驱动 | foo2zjs | 独立备选路径 |
 | 扫描框架 | SANE | Debian 原生包 |
 | 扫描后端 | xerox_mfp（首选研究） | 社区讨论中较活跃的 MFP 后端 |
@@ -63,10 +63,8 @@ Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 
 
 - SCX-4521F 在 SpliX 项目支持列表中列出
 - **官方状态：Untested**
-- SpliX 定位为**首选候选驱动**，不是已验证驱动
-- 上游项目疑似停止活跃维护，作为维护风险记录
-- 需在 Phase 2 核查：PPD 文件、cupsFilter 依赖、ARMv7 编译可行性、GPL-2.0 许可证合规
-- 需真机验证 USB 识别和实际打印
+- 实际队列使用 Debian armhf SpliX `2.0.0+svn315-7`、精确 SCX-4521F PPD 及包内滤镜。
+- 上游活跃度仍是维护风险。Phase 2 分别记录原生编译和 USB 作业结果。
 
 ### foo2zjs
 
@@ -76,8 +74,6 @@ Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 
 
 ### 不确定项
 
-- SCX-4521F 的 USB ID 04e8:3419 在 Phase 0 中未验证（打印机未接入）
-- SpliX PPD 在 armhf 上的实际编译和运行未测试
 - 实际打印质量、速度、纸张处理均未测试
 
 ## D. 扫描驱动可行性分析
@@ -97,7 +93,7 @@ Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 
 
 | 级别 | 验证内容 | 状态 |
 |---|---|---|
-| 1 | USB 探测（lsusb 确认 04e8:3419） | NOT_TESTED |
+| 1 | USB 探测（lsusb 确认 04e8:3419） | DETECTED（SCX-4x21 Series） |
 | 2 | SANE 设备枚举（scanimage -L） | NOT_TESTED |
 | 3 | 实际扫描（scanimage） | NOT_TESTED |
 | 4 | ADF 扫描（scanadf 或等效） | NOT_TESTED |
@@ -111,7 +107,7 @@ Phase 1 基础已实现。Phase 0 已确认玩客云主机信息，玩客云与 
 
 - Phase 0 已确认：armhf / ARMv7（32 位），双核 Cortex-A5
 - 以工具链检测结果作为构建目标选择的权威依据；不得根据 CPU 型号硬编码 `armv7hf`
-- Phase 1 必须记录 `dpkg --print-architecture`、`dpkg --print-foreign-architectures`、`gcc -dumpmachine`、`getconf LONG_BIT`，并以这些结果决定编译和链接参数
+- Phase 1 已记录原生工具链环境为 `armhf`、`arm-linux-gnueabihf`、32 位。
 - 不假定 aarch64 可用
 - 内存 981 MiB：CUPS + SANE + Avahi 可运行，但需限制并发
 - 存储 5.5 GB 可用：足够安装软件和保留日志/报告
@@ -255,10 +251,10 @@ Linux-Printer-SCX-4521F/
 
 ## J. 分阶段开发任务
 
-### Phase 0：环境调查（COMPLETED_WITH_PENDING_ITEM）
+### Phase 0：环境调查（COMPLETED）
 
 - **主机硬件调查：COMPLETED**
-- **打印机 USB 识别：PENDING**
+- **打印机 USB 识别：COMPLETED**（`04e8:3419`，SCX-4x21 Series）
 
 - [x] CPU 架构确认：armhf / ARMv7
 - [x] 内存确认：981 MiB
@@ -267,13 +263,13 @@ Linux-Printer-SCX-4521F/
 - [x] Armbian 版本确认：25.11.0-trunk bookworm
 - [x] 内核版本确认：6.12.43-current-meson
 - [x] 网络接口确认：eth0 UP
-- [ ] USB 打印机识别（需连接 SCX-4521F）
+- [x] USB 打印机识别（`04e8:3419`，SCX-4x21 Series）
 
 **产物**：docs/hardware-report.md（已生成）
 
 ### Phase 1：项目基础架构
 
-Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TESTED`。
+基础架构已部署到玩客云。`systemd-analyze verify` 通过，diagnose 和 printer unit 启动成功，配置及报告读写已验证。`udevadm info` 显示实际打印机匹配了规则的 `SYSTEMD_WANTS`。物理拔插和重启仍为 `NOT_TESTED`。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -287,25 +283,29 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 
 ### Phase 2：打印驱动
 
+SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签名源索引获取，生成 `rastertoqpdl` 和 `pstoqpdl`，`file` 确认两者均为 ELF 32 位 ARM EABI5 hard-float。真实 USB 队列 `onecloud-scx4521f` 仍使用已安装的 Debian armhf 包和精确 SCX-4521F PPD。本地作业 #1 的 IPP 状态为 `completed`，`job-impressions-completed=1`。物理出纸未目击。
+
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
-| SpliX 编译 | 按检测到的目标构建 | src/splix/ | GCC, make | Phase 1 | 编译成功 | 产出 .so | 尝试 foo2zjs |
-| PPD 配置 | CUPS 队列 | config/*.ppd | PPD | SpliX 编译 | lpadmin | 队列创建成功 | 查找备选 PPD |
+| SpliX 编译 | 按检测结果构建 | Debian 源码包 | GCC, make | Phase 1 | 原生编译及 `file` 检查 | 生成 ARM hard-float `rastertoqpdl` 和 `pstoqpdl` | 尝试 foo2zjs |
+| PPD 配置 | CUPS 队列 | Debian SpliX 包 | PPD | 已安装包 | lpadmin | 队列创建成功 | 查找备选 PPD |
 | USB 识别 | 确认设备 | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 出现 | 重新连接 |
 | CUPS 队列 | 打印队列 | src/cups-setup.sh | lpadmin | USB 识别 + PPD | lpstat | 队列存在 | 手动调试 |
 | 打印测试 | 确认打印 | src/print-test.sh | lp | CUPS 队列 | 打印测试页 | 纸张输出 | 检查 SpliX 日志 |
 
 ### Phase 3：网络打印
 
+CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。Avahi `0.8-10+deb12u1` 限于 `eth0` 和 IPv4。已验证局域网 IPP、DNS-SD 和 `_universal`。Windows 客户端独立收到 mDNS PTR，使用原生 curl 查询 IPP 并提交 #2。WSL Ubuntu 经局域网查询 IPP 并提交 #3。两个作业的 IPP 状态均为 `completed`，`job-impressions-completed=1`。Windows 系统添加队列失败，错误为 `0x80070005`。物理出纸及 Android、iOS/macOS 客户端仍为 `NOT_TESTED`。
+
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
 | Avahi 安装 | mDNS 发现 | config/avahi/ | avahi-daemon | Phase 2 | systemctl status | 服务运行 | 检查配置 |
-| AirPrint 声明 | iOS/macOS 兼容 | config/avahi/*.service | mDNS | Avahi 运行 | dns-sd 查询 | 服务可发现 | 修正配置 |
+| AirPrint 声明 | iOS/macOS 服务发现 | CUPS 经 Avahi 发布 DNS-SD | mDNS | CUPS 共享队列 | 查询 `_universal` | 服务已发布 | 检查配置 |
 | IPP 确认 | 网络打印 | config/cups/ | IPP | CUPS 运行 | ipptool | 打印可执行 | 修正 CUPS 配置 |
-| 客户端验证 | 多平台 | test/client-test.sh | 各客户端 | Phase 2+3 | 实际打印 | 各平台成功 | 记录失败平台 |
+| 客户端验证 | 多平台 | src/network/client-acceptance.sh | 独立客户端 | Phase 2–3 | 客户端连接及目击出纸 | 分别记录结果 | 记录失败平台 |
 
 **客户端验收标准**：
-- Windows：通过 IPP 或 mDNS 发现打印机并成功打印
+- Windows：用显式 IPP URI 添加系统队列并目击出纸，直连 IPP 作业单独记录。
 - Android（Mopria）：通过 mDNS 发现打印机并成功打印
 - iOS/macOS（AirPrint）：通过 mDNS 发现打印机并成功打印
 - Linux：通过 IPP 直接连接打印机并成功打印
@@ -352,10 +352,10 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 
 ## K. 每阶段验收标准
 
-### Phase 0（COMPLETED_WITH_PENDING_ITEM）
+### Phase 0（COMPLETED）
 
 - **主机硬件调查：COMPLETED**
-- **打印机 USB 识别：PENDING**
+- **打印机 USB 识别：COMPLETED**（`04e8:3419`，SCX-4x21 Series）
 
 - [x] CPU 架构确认（armhf）
 - [x] 内存确认（981 MiB）
@@ -364,33 +364,32 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 - [x] Armbian 版本确认（25.11.0-trunk bookworm）
 - [x] 内核版本确认（6.12.43-current-meson）
 - [x] 网络接口确认（eth0 UP）
-- [ ] USB 打印机识别（需连接 SCX-4521F）
+- [x] USB 打印机识别（`04e8:3419`，SCX-4x21 Series）
 
 ### Phase 1
 
-- [ ] 目录结构存在
-- [ ] 构建环境检测脚本输出记录
-- [ ] 3 个 systemd 服务文件可解析
-- [ ] udev 规则可解析
-- [ ] 配置文件模板可解析
-- [ ] 日志/报告目录可写入
-- [ ] 一键安装脚本在干净环境通过
+- [x] 真机部署及构建环境记录
+- [x] systemd 校验及 diagnose、printer unit 启动
+- [x] 已部署配置及报告读写
+- [x] 实际打印机匹配 udev `SYSTEMD_WANTS`
+- [ ] 物理拔插及重启
 
 ### Phase 2
 
-- [ ] USB 确认 04e8:3419
-- [ ] SpliX 按工具链检测到的目标编译成功
-- [ ] PPD 配置成功
-- [ ] CUPS 队列创建成功
-- [ ] 测试页打印成功
+- [x] USB 确认 `04e8:3419`
+- [x] armhf 原生编译 SpliX
+- [x] 配置精确 PPD 和真实 USB CUPS 队列
+- [x] 本地 #1 的 IPP 状态为 `completed`
+- [ ] 目击物理测试页
 
 ### Phase 3
 
-- [ ] Avahi 服务运行
-- [ ] Windows 客户端发现并打印成功
-- [ ] Android（Mopria）客户端发现并打印成功
-- [ ] iOS/macOS（AirPrint）客户端发现并打印成功
-- [ ] Linux 客户端发现并打印成功
+- [x] Avahi、局域网 IPP、DNS-SD 和 `_universal` 已验证
+- [x] Windows 收到 mDNS PTR，原生 curl 提交的 IPP 作业 #2 完成
+- [x] WSL Ubuntu 经局域网查询 IPP，作业 #3 完成
+- [ ] Windows 系统添加队列（`0x80070005`）及物理出纸
+- [ ] Android Mopria 和 iOS/macOS AirPrint 发现及物理出纸
+- [ ] Linux 物理出纸
 
 ### Phase 4
 
@@ -451,14 +450,13 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 
 以下信息仍需用户提供或真机验证：
 
-- SCX-4521F 的 USB VID/PID 是否确认为 04e8:3419（需连接打印机后 lsusb 验证）
 - SCX-4521F 的扫描后端是否可用（需 Phase 4 真机测试）
 
 ## N. 预估开发复杂度和依赖
 
 | Phase | 复杂度 | 主要依赖 |
 |---|---|---|
-| Phase 0 | 低（COMPLETED_WITH_PENDING_ITEM） | 无 |
+| Phase 0 | 低（COMPLETED） | 无 |
 | Phase 1 | 中 | systemd, bash |
 | Phase 2 | 高 | SpliX (GPL-2.0), CUPS, GCC |
 | Phase 3 | 中 | Avahi, CUPS |
@@ -467,7 +465,7 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 | Phase 6 | 低 | Phase 1-5 产物 |
 | Phase 7 | 中 | 全部 |
 
-总体复杂度：中等偏高。主要不确定性集中在 Phase 2（SpliX 编译和 PPD 可用性）和 Phase 4（SANE 后端兼容性）。
+剩余验收包括物理出纸、原生客户端兼容性及 Phase 4 的 SANE 后端兼容性。
 
 ## O. 最终交付物
 
@@ -500,20 +498,15 @@ Phase 1 基础已实现。玩客云与打印机真机功能验收均为 `NOT_TES
 - Armbian：25.11.0-trunk bookworm
 - 内核：6.12.43-current-meson
 - 设备：Xunlei OneCloud
-- CUPS/SANE/Avahi：均未安装
-- 打印机 USB：未接入（仅 root hub）
+- 打印机 USB：`04e8:3419`（SCX-4x21 Series）
 
 ### 推测信息（基于文档或社区讨论，未经真机验证）
 
-- SCX-4521F 的 USB ID 为 04e8:3419（候选值，需连接验证）
-- SpliX 支持 SCX-4521F（上游列为 Untested）
 - SANE xerox_mfp 可能支持 SCX-4521F（需真机测试）
 
 ### 待真机验证事项
 
-- USB 打印机识别
-- SpliX 按工具链检测到的目标进行编译和运行
-- CUPS 队列创建和实际打印
+- 物理出纸及 Windows 系统队列添加
 - SANE 设备枚举、实际扫描和 ADF 扫描
 - AirSane 网络扫描
 - 多平台客户端打印兼容性

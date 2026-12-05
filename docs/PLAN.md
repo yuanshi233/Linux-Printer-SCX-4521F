@@ -4,7 +4,7 @@
 
 **Project Goal**: Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully automated, unattended, LAN print and scan server.
 
-The Phase 1 foundation is implemented. Phase 0 confirmed the OneCloud host inventory. Functional acceptance on OneCloud and the SCX-4521F remains `NOT_TESTED`.
+On-device evidence was recorded on 2026-12-05 at baseline `b3714c0`. Phase 0 is complete. Phases 1–3 have live deployment, native build, and IPP job evidence. See the [acceptance checklist](acceptance-checklist.md).
 
 **Architecture Confirmed** (Phase 0 on-device detection): armhf / ARMv7 (32-bit), NOT ARM64.
 
@@ -47,7 +47,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | OS | Armbian 25.11 (Debian 12) | Confirmed in Phase 0 |
 | Architecture | armhf / ARMv7 | Confirmed by on-device detection |
 | Print framework | CUPS | Native Debian package, low memory footprint |
-| Print driver | SpliX (preferred candidate) | SCX-4521F listed in support matrix, status Untested |
+| Print driver | SpliX | Debian armhf package exercised on the SCX-4521F USB queue and native source build passed |
 | Alternative driver | foo2zjs | Independent fallback path |
 | Scan framework | SANE | Native Debian package |
 | Scan backend | xerox_mfp (primary research) | Most actively discussed MFP backend in community |
@@ -63,10 +63,8 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 
 - SCX-4521F is listed in the SpliX project support matrix
 - **Official status: Untested**
-- SpliX is positioned as the **preferred candidate driver**, not a verified driver
-- Upstream project appears to have ceased active maintenance; recorded as maintenance risk
-- Phase 2 must verify: PPD file, cupsFilter dependency, ARMv7 compilation feasibility, GPL-2.0 license compliance
-- USB identification and actual printing require on-device verification
+- Debian armhf SpliX `2.0.0+svn315-7` was used with the exact SCX-4521F PPD. The package supplied the filters used by the live queue.
+- Upstream activity remains a maintenance risk. Phase 2 records the native build and the separate USB job result.
 
 ### foo2zjs
 
@@ -76,8 +74,6 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 
 ### Uncertain Items
 
-- SCX-4521F USB ID 04e8:3419 was NOT verified in Phase 0 (printer not connected)
-- SpliX PPD compilation and execution on armhf are untested
 - Print quality, speed, and paper handling are all untested
 
 ## D. Scan Driver Feasibility Analysis
@@ -97,7 +93,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 
 | Level | What is verified | Status |
 |---|---|---|
-| 1 | USB detection (lsusb confirms 04e8:3419) | NOT_TESTED |
+| 1 | USB detection (lsusb confirms 04e8:3419) | DETECTED (SCX-4x21 Series) |
 | 2 | SANE device enumeration (scanimage -L) | NOT_TESTED |
 | 3 | Actual scan (scanimage) | NOT_TESTED |
 | 4 | ADF scan (scanadf or equivalent) | NOT_TESTED |
@@ -111,7 +107,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 
 - Phase 0 confirmed: armhf / ARMv7 (32-bit), dual-core Cortex-A5
 - Toolchain detection is the authoritative source for build-target selection; do not hardcode `armv7hf` from the CPU model
-- Phase 1 must record `dpkg --print-architecture`, `dpkg --print-foreign-architectures`, `gcc -dumpmachine`, and `getconf LONG_BIT`; those results determine compiler and linker settings
+- Phase 1 recorded the native build environment as `armhf`, `arm-linux-gnueabihf`, and 32-bit.
 - Do not assume aarch64 availability
 - Memory 981 MiB: CUPS + SANE + Avahi can run, but concurrency must be limited
 - Storage 5.5 GB available: sufficient for software installation and log/report retention
@@ -255,10 +251,10 @@ Linux-Printer-SCX-4521F/
 
 ## J. Phased Development Tasks
 
-### Phase 0: Environment Survey (COMPLETED_WITH_PENDING_ITEM)
+### Phase 0: Environment Survey (COMPLETED)
 
 - **Host hardware survey: COMPLETED**
-- **Printer USB identification: PENDING**
+- **Printer USB identification: COMPLETED** (`04e8:3419`, SCX-4x21 Series)
 
 - [x] CPU architecture confirmed: armhf / ARMv7
 - [x] Memory confirmed: 981 MiB
@@ -267,13 +263,13 @@ Linux-Printer-SCX-4521F/
 - [x] Armbian version confirmed: 25.11.0-trunk bookworm
 - [x] Kernel version confirmed: 6.12.43-current-meson
 - [x] Network interface confirmed: eth0 UP
-- [ ] USB printer identification (requires connecting SCX-4521F)
+- [x] USB printer identified (`04e8:3419`, SCX-4x21 Series)
 
 **Output**: docs/hardware-report.md (generated)
 
 ### Phase 1: Project Foundation Architecture
 
-The Phase 1 foundation is implemented. Functional OneCloud and printer hardware acceptance remain `NOT_TESTED`.
+The foundation was deployed on the OneCloud. `systemd-analyze verify` passed, the diagnose and printer units started, and configuration and report reads and writes were verified. `udevadm info` showed the expected `SYSTEMD_WANTS` for the connected printer. Physical hotplug and reboot remain `NOT_TESTED`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -287,25 +283,29 @@ The Phase 1 foundation is implemented. Functional OneCloud and printer hardware 
 
 ### Phase 2: Print Driver
 
+The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through a signed Debian source index produced `rastertoqpdl` and `pstoqpdl`; `file` identified both as ELF 32-bit ARM EABI5 hard-float. The real USB queue `onecloud-scx4521f` uses the installed Debian armhf package and exact SCX-4521F PPD. Local job #1 reached IPP `completed` with `job-impressions-completed=1`. Physical output has not been observed.
+
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
-| SpliX compilation | Build for the detected target | src/splix/ | GCC, make | Phase 1 | Compile success | .so produced | Try foo2zjs |
-| PPD configuration | CUPS queue | config/*.ppd | PPD | SpliX compile | lpadmin | Queue created | Find alternative PPD |
+| SpliX compilation | Build for the detected target | Debian source package | GCC, make | Phase 1 | Native build and `file` | ARM hard-float `rastertoqpdl` and `pstoqpdl` | Try foo2zjs |
+| PPD configuration | CUPS queue | Debian SpliX package | PPD | Installed package | lpadmin | Queue created | Find alternative PPD |
 | USB identification | Confirm device | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 appears | Reconnect |
 | CUPS queue | Print queue | src/cups-setup.sh | lpadmin | USB + PPD | lpstat | Queue exists | Manual debug |
 | Print test | Confirm printing | src/print-test.sh | lp | CUPS queue | Print test page | Paper output | Check SpliX log |
 
 ### Phase 3: Network Printing
 
+CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback with remote administration disabled. Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. LAN IPP, DNS-SD, and `_universal` were verified. Windows independently received an mDNS PTR. Windows native curl queried IPP and submitted job #2, and WSL Ubuntu queried IPP and submitted job #3 over LAN. Both jobs reached IPP `completed` with `job-impressions-completed=1`. Adding the Windows system queue failed with `0x80070005`. Physical output and Android/iOS/macOS clients remain `NOT_TESTED`.
+
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | Avahi install | mDNS discovery | config/avahi/ | avahi-daemon | Phase 2 | systemctl status | Service running | Check config |
-| AirPrint declaration | iOS/macOS compat | config/avahi/*.service | mDNS | Avahi running | dns-sd query | Service discoverable | Fix config |
+| AirPrint declaration | iOS/macOS discovery | CUPS DNS-SD via Avahi | mDNS | Shared CUPS queue | Browse `_universal` | Service is advertised | Check configuration |
 | IPP confirmation | Network printing | config/cups/ | IPP | CUPS running | ipptool | Print executable | Fix CUPS config |
-| Client verification | Multi-platform | test/client-test.sh | Various clients | Phase 2+3 | Actual print | Success on each platform | Record failed platform |
+| Client verification | Multi-platform | src/network/client-acceptance.sh | Independent clients | Phases 2–3 | Client connection and observed output | Record each outcome separately | Record failed platform |
 
 **Client Acceptance Criteria**:
-- Windows: Discover printer via IPP or mDNS and print successfully
+- Windows: Add the system queue by explicit IPP URI and observe physical output. Record direct IPP jobs separately.
 - Android (Mopria): Discover printer via mDNS and print successfully
 - iOS/macOS (AirPrint): Discover printer via mDNS and print successfully
 - Linux: Connect to printer via IPP directly and print successfully
@@ -352,10 +352,10 @@ The Phase 1 foundation is implemented. Functional OneCloud and printer hardware 
 
 ## K. Acceptance Criteria per Phase
 
-### Phase 0 (COMPLETED_WITH_PENDING_ITEM)
+### Phase 0 (COMPLETED)
 
 - **Host hardware survey: COMPLETED**
-- **Printer USB identification: PENDING**
+- **Printer USB identification: COMPLETED** (`04e8:3419`, SCX-4x21 Series)
 
 - [x] CPU architecture confirmed (armhf)
 - [x] Memory confirmed (981 MiB)
@@ -364,33 +364,32 @@ The Phase 1 foundation is implemented. Functional OneCloud and printer hardware 
 - [x] Armbian version confirmed (25.11.0-trunk bookworm)
 - [x] Kernel version confirmed (6.12.43-current-meson)
 - [x] Network interface confirmed (eth0 UP)
-- [ ] USB printer identification (requires connecting SCX-4521F)
+- [x] USB printer identified (`04e8:3419`, SCX-4x21 Series)
 
 ### Phase 1
 
-- [ ] Directory structure exists
-- [ ] Build environment detection output recorded
-- [ ] 3 systemd service files parse
-- [ ] udev rules parse
-- [ ] Config file templates parse
-- [ ] Log/report directory writable
-- [ ] One-click install passes in clean environment
+- [x] Live deployment and build environment recorded
+- [x] systemd verification and diagnose/printer startup
+- [x] Deployed configuration and report reads and writes
+- [x] udev `SYSTEMD_WANTS` matches the connected printer
+- [ ] Physical hotplug and reboot
 
 ### Phase 2
 
-- [ ] USB confirms 04e8:3419
-- [ ] SpliX compiles for the toolchain-detected target
-- [ ] PPD configured
-- [ ] CUPS queue created
-- [ ] Test page prints
+- [x] USB confirms `04e8:3419`
+- [x] Native armhf SpliX build
+- [x] Exact PPD and real USB CUPS queue configured
+- [x] Local job #1 reached IPP `completed`
+- [ ] Physical test page observed
 
 ### Phase 3
 
-- [ ] Avahi service running
-- [ ] Windows client discovers and prints
-- [ ] Android (Mopria) client discovers and prints
-- [ ] iOS/macOS (AirPrint) client discovers and prints
-- [ ] Linux client discovers and prints
+- [x] Avahi, LAN IPP, DNS-SD, and `_universal` verified
+- [x] Windows received an mDNS PTR and its native curl IPP job #2 completed
+- [x] WSL Ubuntu queried IPP over LAN and job #3 completed
+- [ ] Windows system queue setup (`0x80070005`) and physical print
+- [ ] Android Mopria and iOS/macOS AirPrint discovery and physical print
+- [ ] Linux physical print
 
 ### Phase 4
 
@@ -451,14 +450,13 @@ The following was confirmed by Phase 0 on-device detection and does not need to 
 
 The following still requires user action or on-device verification:
 
-- Whether SCX-4521F USB VID/PID is indeed 04e8:3419 (requires connecting printer and running lsusb)
 - Whether SCX-4521F scan backend is usable (requires Phase 4 on-device test)
 
 ## N. Estimated Development Complexity and Dependencies
 
 | Phase | Complexity | Key Dependencies |
 |---|---|---|
-| Phase 0 | Low (COMPLETED_WITH_PENDING_ITEM) | None |
+| Phase 0 | Low (COMPLETED) | None |
 | Phase 1 | Medium | systemd, bash |
 | Phase 2 | High | SpliX (GPL-2.0), CUPS, GCC |
 | Phase 3 | Medium | Avahi, CUPS |
@@ -467,7 +465,7 @@ The following still requires user action or on-device verification:
 | Phase 6 | Low | Phase 1-5 outputs |
 | Phase 7 | Medium | All |
 
-Overall complexity: Medium-High. Primary uncertainty is concentrated in Phase 2 (SpliX compilation and PPD usability) and Phase 4 (SANE backend compatibility).
+Remaining acceptance work includes physical print output, native client compatibility, and Phase 4 SANE backend compatibility.
 
 ## O. Final Deliverables
 
@@ -500,20 +498,15 @@ This document strictly distinguishes three categories of information:
 - Armbian: 25.11.0-trunk bookworm
 - Kernel: 6.12.43-current-meson
 - Device: Xunlei OneCloud
-- CUPS/SANE/Avahi: none installed
-- Printer USB: not connected (root hubs only)
+- USB printer: `04e8:3419` (SCX-4x21 Series)
 
 ### Inferences (based on documentation or community discussion, not on-device verified)
 
-- SCX-4521F USB ID is 04e8:3419 (candidate value, requires connection to verify)
-- SpliX supports SCX-4521F (upstream lists as Untested)
 - SANE xerox_mfp may support SCX-4521F (requires on-device test)
 
 ### Pending On-Device Verification
 
-- USB printer identification
-- SpliX compilation and execution for the toolchain-detected target
-- CUPS queue creation and actual printing
+- Physical print output and Windows system queue setup
 - SANE device enumeration, actual scan, and ADF scan
 - AirSane network scanning
 - Multi-platform client print compatibility

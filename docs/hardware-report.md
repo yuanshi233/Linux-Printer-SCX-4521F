@@ -43,9 +43,9 @@ The printer was not connected during Phase 0. Its USB identification and functio
 5. Keep Docker outside the initial deployment scope.
 6. Recheck USB identification after connecting the SCX-4521F.
 
-## 6. Outstanding Tests
+## 6. Outstanding Tests at Initial Survey
 
-All functional printer and scanner tests remain NOT_TESTED:
+At the initial survey, these functional checks were `NOT_TESTED`:
 
 - USB printer identification
 - CUPS installation and startup
@@ -57,3 +57,16 @@ All functional printer and scanner tests remain NOT_TESTED:
 - Network printing from Windows, Android, iOS/macOS and Linux
 
 This report records the supplied Phase 0 hardware observations only. It does not claim that printing or scanning functionality has been verified.
+
+## 7. Connected-Printer Follow-up (2026-12-05)
+
+- `lsusb` reported Samsung `04e8:3419`. Sysfs reported `SCX-4x21 Series`, with
+  USB printer-class interface `07` bound to `usblp`.
+- The installed project diagnostic reported USB `DETECTED`. This completes the
+  pending Phase 0 USB identification item.
+- Native toolchain probes returned `armhf`, `arm-linux-gnueabihf`, and `32`
+  for the package architecture, GCC target and word size, respectively.
+- CUPS and Avahi were subsequently installed for the Phase 2–3 test. SANE
+  and scanner operation were outside that test. See the
+  [acceptance checklist](acceptance-checklist.md) for print evidence and open
+  tests. Device addresses and hardware identifiers are kept in local reports.

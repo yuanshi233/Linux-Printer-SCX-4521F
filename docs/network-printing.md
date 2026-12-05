@@ -1,8 +1,9 @@
 # Phase 3: Network Printing
 
-This document covers a read-only network-printing slice. It does not install
-CUPS, configure a queue, start Avahi, or submit a print job. Printer USB
-identification remains pending until it is observed on the OneCloud.
+On December 5, 2026, the OneCloud served a real Samsung SCX-4521F queue over
+LAN IPP. Deployment used Debian Bookworm's CUPS and Avahi, the armhf SpliX
+package, and the USB URI reported by the device through CUPS. The queue is
+`onecloud-scx4521f`. The scripts below remain read-only.
 
 ## Terms and boundaries
 
@@ -79,13 +80,33 @@ client. This repository's acceptance script has no execute path: an explicit
 `--execute-print` request is refused. Do not run that action as part of
 installation or diagnostics.
 
-## Pending real-client tests
+## Verified deployment and remaining checks
 
-- Windows: IPP connection and one physical print.
-- Android: Mopria discovery and one physical print.
-- iOS/macOS: AirPrint discovery and one physical print.
-- Linux: IPP connection and one physical print.
+- The queue uses `drv:///splix-samsung.drv/scx4521f.ppd` with the `rastertoqpdl`
+  filter. CUPS listens on the device's current LAN IPv4 address and loopback.
+  The LAN interface is `eth0`, with remote administration disabled. The address
+  is leased by DHCP, so it must stay stable for the address-specific listener.
+- CUPS advertises its live shared queue via Avahi on `eth0` over IPv4. The
+  `_ipp._tcp` and `_universal._sub._ipp._tcp` records were observed. The live
+  queue supplies the TXT fields. The repository's template was left unused.
+- A Windows client received a printer mDNS response and, via native `curl.exe`,
+  queried the queue and submitted IPP job 2. A WSL Ubuntu client queried the
+  queue and submitted job 3 via IPP. The server returned `completed` and one
+  impression for both jobs. Physical page output remains unobserved.
+- Windows `Add-Printer` returned `0x80070005` in the available non-elevated
+  session. Native Windows queue setup and native Linux CUPS queue setup remain
+  unverified. Android Mopria and iOS/macOS AirPrint require their own clients
+  to discover the queue and print a page.
 
-These remain pending until tested against the real Samsung SCX-4521F and the
-target OneCloud network. No result in this document may be changed to `PASS`
-without evidence from the corresponding client.
+The on-device checks used the real queue and service names:
+
+```sh
+CUPS_QUEUE=onecloud-scx4521f ./src/network/ipp-status.sh
+AVAHI_SERVICE_NAME='OneCloud Samsung SCX-4521F' ./src/network/avahi-status.sh
+```
+
+For a manual IPP client, use
+`ipp://<onecloud-lan-ip>:631/printers/onecloud-scx4521f`. Keep the LAN address
+and USB serial in local deployment records. See the
+[acceptance checklist](acceptance-checklist.md#phase-3-network-printing) for
+verification status.

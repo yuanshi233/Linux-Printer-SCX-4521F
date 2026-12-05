@@ -4,11 +4,7 @@
 
 基于 Armbian 的玩客云（OneCloud）网络打印与扫描服务器，通过 USB 连接 Samsung SCX-4521F 多功能一体机。
 
-Phase 1 基础已实现。Phase 0 已采集玩客云主机信息，玩客云真机功能、SCX-4521F、ADF 和真实客户端仍待验收。
-
-- 主机硬件调查：**COMPLETED**
-- 打印机 USB 识别：**PENDING**
-- Phase 0 整体：**COMPLETED_WITH_PENDING_ITEM**
+真机证据基线为 `b3714c0`（2026-12-05）。玩客云已识别 `04e8:3419`（SCX-4x21 Series），Phase 0 完成。详细结果见 [验收清单](docs/acceptance-checklist.md)。
 
 ---
 
@@ -63,12 +59,12 @@ Phase 1 基础已实现。Phase 0 已采集玩客云主机信息，玩客云真�
 
 | Phase | 内容 | 状态 |
 |---|---|---|
-| Phase 0 | 环境调查 | COMPLETED_WITH_PENDING_ITEM |
+| Phase 0 | 环境调查 | COMPLETED |
 | Phase 0a | 主机硬件调查 | COMPLETED |
-| Phase 0b | 打印机 USB 识别 | PENDING |
-| Phase 1 | 项目基础架构 | IMPLEMENTED / 真机功能 NOT_TESTED |
-| Phase 2 | 打印驱动（SpliX） | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
-| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
+| Phase 0b | 打印机 USB 识别 | COMPLETED |
+| Phase 1 | 项目基础架构 | 真机已部署。服务启动、配置及报告读写、udev 规则匹配已验证。物理拔插和重启待测 |
+| Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 #1 的 IPP 状态为 `completed`，计数 1 页。物理出纸未目击 |
+| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 原生 curl 的 #2 和 WSL Ubuntu 的 #3 均为 IPP `completed`，各计 1 页。Windows 系统添加队列报 `0x80070005`，Android、iOS/macOS 和实物出纸待测 |
 | Phase 4 | 扫描驱动（SANE/xerox_mfp） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 5 | 网络扫描（AirSane/saned） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | 真机自动化验收 | 未开始 |
@@ -100,15 +96,15 @@ Phase 1 基础已实现。Phase 0 已采集玩客云主机信息，玩客云真�
 
 | 组件 | 选型 | 状态 |
 |---|---|---|
-| 打印框架 | CUPS | 未安装 |
-| 打印驱动 | SpliX（首选候选，Untested） | 未编译 |
+| 打印框架 | CUPS | 已安装 `2.4.2-3+deb12u11`，已验证本地 USB 队列和网络 IPP |
+| 打印驱动 | SpliX | Debian armhf `2.0.0+svn315-7` 和精确 SCX-4521F PPD 用于实际队列。相同版本原生编译通过 |
 | 备选驱动 | foo2zjs | 未调查 |
 | 扫描框架 | SANE | 未安装 |
 | 扫描后端 | xerox_mfp（首选研究） | 未验证 |
 | 备选后端 | Samsung 历史驱动 | 未调查 |
 | 网络扫描 | AirSane（优先研究） | 未编译 |
 | 备选网络扫描 | saned | 未验证 |
-| 服务发现 | Avahi/mDNS | 未安装 |
+| 服务发现 | Avahi/mDNS | 已安装 `0.8-10+deb12u1`，已验证 `eth0` IPv4 DNS-SD 和 `_universal` |
 
 ## 贡献
 

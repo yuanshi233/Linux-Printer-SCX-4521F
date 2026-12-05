@@ -4,11 +4,7 @@
 
 Armbian-based network print and scan server for Xunlei OneCloud, connecting Samsung SCX-4521F MFP via USB.
 
-The Phase 1 foundation is implemented. Phase 0 recorded the OneCloud host inventory. Functional OneCloud checks, the SCX-4521F, ADF and real clients await on-device acceptance.
-
-- Host hardware survey: **COMPLETED**
-- Printer USB identification: **PENDING**
-- Overall Phase 0: **COMPLETED_WITH_PENDING_ITEM**
+On-device evidence was recorded on 2026-12-05 at baseline `b3714c0`. OneCloud identified `04e8:3419` (SCX-4x21 Series), completing Phase 0. See the [acceptance checklist](docs/acceptance-checklist.md).
 
 ---
 
@@ -63,12 +59,12 @@ An external configuration supplied to the installer must exist. The installer va
 
 | Phase | Content | Status |
 |---|---|---|
-| Phase 0 | Environment survey | COMPLETED_WITH_PENDING_ITEM |
+| Phase 0 | Environment survey | COMPLETED |
 | Phase 0a | Host hardware survey | COMPLETED |
-| Phase 0b | Printer USB identification | PENDING |
-| Phase 1 | Project foundation architecture | IMPLEMENTED / ON-DEVICE FUNCTION NOT_TESTED |
-| Phase 2 | Print driver (SpliX) | TOOLING IMPLEMENTED / DRIVER NOT BUILT |
-| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | TOOLING IMPLEMENTED / REAL CLIENTS NOT_TESTED |
+| Phase 0b | Printer USB identification | COMPLETED |
+| Phase 1 | Project foundation architecture | Deployed on-device. Unit startup, configuration and report I/O, and udev rule matching verified. Physical hotplug and reboot pending |
+| Phase 2 | Print driver (SpliX) | Native armhf build passed. The real USB queue uses the Debian package. Local job #1 reached IPP `completed` with one impression. Physical output unobserved |
+| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows native curl job #2 and WSL Ubuntu job #3 reached IPP `completed` with one impression each. Windows system queue setup failed with `0x80070005`. Android, iOS/macOS and physical output remain untested |
 | Phase 4 | Scan driver (SANE/xerox_mfp) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 5 | Network scanning (AirSane/saned) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | On-site automated acceptance | Not started |
@@ -100,15 +96,15 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 
 | Component | Choice | Status |
 |---|---|---|
-| Print framework | CUPS | Not installed |
-| Print driver | SpliX (preferred candidate, Untested) | Not compiled |
+| Print framework | CUPS | Installed `2.4.2-3+deb12u11`. Local USB queue and network IPP verified |
+| Print driver | SpliX | Real queue uses Debian armhf `2.0.0+svn315-7` with the exact SCX-4521F PPD. Native build of the same version passed |
 | Alternative driver | foo2zjs | Not investigated |
 | Scan framework | SANE | Not installed |
 | Scan backend | xerox_mfp (primary research) | Not verified |
 | Alternative backend | Samsung historical driver | Not investigated |
 | Network scan | AirSane (priority research) | Not compiled |
 | Alternative network scan | saned | Not verified |
-| Service discovery | Avahi/mDNS | Not installed |
+| Service discovery | Avahi/mDNS | Installed `0.8-10+deb12u1`. DNS-SD and `_universal` verified on `eth0` IPv4 |
 
 ## Contributing
 

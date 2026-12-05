@@ -144,6 +144,7 @@ with open(sys.argv[1], encoding="utf-8") as f:
     report = json.load(f)
 assert report["complete"] is True
 assert report["printer_usb_status"] == "DETECTED"
+assert report["overall_phase0_status"] == "COMPLETED"
 by_id = {item["id"]: item for item in report["items"]}
 for item_id in ("usb_controllers", "usb_devices", "usb_printer"):
     assert by_id[item_id]["status"] == "DETECTED"
@@ -152,6 +153,7 @@ with open(sys.argv[2], encoding="utf-8") as f:
     status = json.load(f)
 assert status["report_id"] == report["report_id"]
 assert status["printer_usb_status"] == report["printer_usb_status"]
+assert status["overall_phase0_status"] == report["overall_phase0_status"]
 PY
 pass 'diagnose persists report and matching status'
 

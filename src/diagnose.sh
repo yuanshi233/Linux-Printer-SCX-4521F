@@ -119,7 +119,11 @@ main() {
     if [[ -s $work/items.ndjson ]]; then
         items=$(paste -sd, "$work/items.ndjson")
         complete=true
-        overall=COMPLETED_WITH_PENDING_ITEM
+        if [[ $printer_usb_status == DETECTED ]]; then
+            overall=COMPLETED
+        else
+            overall=COMPLETED_WITH_PENDING_ITEM
+        fi
         host_survey=COMPLETED
     else
         items='{"id":"host-survey","status":"INCOMPLETE","detail":"no checks recorded"}'
