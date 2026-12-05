@@ -283,7 +283,7 @@ The foundation was deployed on the OneCloud. `systemd-analyze verify` passed, th
 
 ### Phase 2: Print Driver
 
-The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through a signed Debian source index produced `rastertoqpdl` and `pstoqpdl`; `file` identified both as ELF 32-bit ARM EABI5 hard-float. The real USB queue `onecloud-scx4521f` uses the installed Debian armhf package and exact SCX-4521F PPD. Local job #1 reached IPP `completed` with `job-impressions-completed=1`. Physical output has not been observed.
+The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through a signed Debian source index produced `rastertoqpdl` and `pstoqpdl`; `file` identified both as ELF 32-bit ARM EABI5 hard-float. The real USB queue `onecloud-scx4521f` uses the installed Debian armhf package and exact SCX-4521F PPD. Local job #1 reached IPP `completed` with `job-impressions-completed=1`. The user confirmed that job #1 produced its physical test page.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -295,7 +295,7 @@ The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through
 
 ### Phase 3: Network Printing
 
-CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback with remote administration disabled. Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. LAN IPP, DNS-SD, and `_universal` were verified. Windows independently received an mDNS PTR. Windows native curl queried IPP and submitted job #2, and WSL Ubuntu queried IPP and submitted job #3 over LAN. Both jobs reached IPP `completed` with `job-impressions-completed=1`. Adding the Windows system queue failed with `0x80070005`. Physical output and Android/iOS/macOS clients remain `NOT_TESTED`.
+CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback with remote administration disabled. Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. LAN IPP, DNS-SD, and `_universal` were verified. Windows independently received an mDNS PTR. Windows native curl queried IPP and submitted job #2, and WSL Ubuntu queried IPP and submitted job #3 over LAN. Both jobs reached IPP `completed` with `job-impressions-completed=1`. Adding the Windows system queue failed with `0x80070005`. The user confirmed that jobs #2 and #3 each produced a page. Android and iOS/macOS client acceptance remains `NOT_TESTED`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -380,16 +380,16 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback with remote administrat
 - [x] Native armhf SpliX build
 - [x] Exact PPD and real USB CUPS queue configured
 - [x] Local job #1 reached IPP `completed`
-- [ ] Physical test page observed
+- [x] Local test page confirmed by the user
 
 ### Phase 3
 
 - [x] Avahi, LAN IPP, DNS-SD, and `_universal` verified
-- [x] Windows received an mDNS PTR and its native curl IPP job #2 completed
-- [x] WSL Ubuntu queried IPP over LAN and job #3 completed
+- [x] Windows received an mDNS PTR and the user confirmed output from direct IPP job #2
+- [x] WSL Ubuntu queried IPP over LAN and the user confirmed output from direct IPP job #3
 - [ ] Windows system queue setup (`0x80070005`) and physical print
 - [ ] Android Mopria and iOS/macOS AirPrint discovery and physical print
-- [ ] Linux physical print
+- [ ] Native Linux CUPS queue setup and physical print
 
 ### Phase 4
 
@@ -465,7 +465,7 @@ The following still requires user action or on-device verification:
 | Phase 6 | Low | Phase 1-5 outputs |
 | Phase 7 | Medium | All |
 
-Remaining acceptance work includes physical print output, native client compatibility, and Phase 4 SANE backend compatibility.
+Remaining acceptance work includes native client compatibility and Phase 4 SANE backend compatibility.
 
 ## O. Final Deliverables
 
@@ -506,7 +506,7 @@ This document strictly distinguishes three categories of information:
 
 ### Pending On-Device Verification
 
-- Physical print output and Windows system queue setup
+- Windows system and native Linux CUPS queue setup and print tests
 - SANE device enumeration, actual scan, and ADF scan
 - AirSane network scanning
 - Multi-platform client print compatibility

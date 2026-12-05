@@ -27,8 +27,8 @@ Record the tested revision or working-tree snapshot, environment and result for 
 | OFFLINE_TESTED | The automated fixture and mock tests pass, with root-only cases tracked separately. | 2026-12-05 local run: all seven suites passed, including services and the separate UID 0 configuration run. |
 | SIMULATED_INSTALL | Temporary-root install, installed entry points, uninstall, backup verification and restore pass. | 2026-12-05 local run: the install lifecycle suite and the standalone backup verification and restore check passed. |
 | ONECLOUD_DEVICE_TESTED | The named functional check passes on the OneCloud and its output is retained. | Live deployment, service startup, configuration and report I/O, udev rule matching, and the SpliX native build verified. |
-| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | USB identity confirmed and a real USB queue exercised. Physical output and scanning remain `NOT_TESTED`. |
-| CLIENT_PRINT_TESTED | A real client submits a job and physical output is observed. | Windows curl and WSL Ubuntu IPP jobs completed. Physical output remains `NOT_TESTED`. |
+| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | USB identity confirmed and the user confirmed physical output from the local USB queue. Scanning remains `NOT_TESTED`. |
+| CLIENT_PRINT_TESTED | A real client submits a job and physical output is observed. | The user confirmed physical output from the Windows curl and WSL Ubuntu direct IPP jobs. |
 | CLIENT_SCAN_TESTED | A real client completes a scan. | NOT_TESTED |
 
 [Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules and parses XML and workflow YAML.
@@ -75,7 +75,7 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 | 2.3 | PPD configured | PASS | Exact SCX-4521F PPD from Debian armhf SpliX `2.0.0+svn315-7` |
 | 2.4 | CUPS queue created | PASS | `onecloud-scx4521f` uses real USB hardware |
 | 2.5 | CUPS service starts | PASS | `2.4.2-3+deb12u11` |
-| 2.6 | Physical test page observed | NOT_TESTED | Local job #1 reached IPP `completed` with `job-impressions-completed=1` |
+| 2.6 | Physical test page observed | PASS | The user confirmed paper output from local USB job #1. IPP recorded one impression. |
 
 ## Phase 3: Network Printing
 
@@ -92,10 +92,10 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | 3.7 | iOS/macOS (AirPrint) client discovers printer | NOT_TESTED | |
 | 3.8 | iOS/macOS (AirPrint) physical print | NOT_TESTED | |
 | 3.9 | Linux client connects to the IPP endpoint | PASS | WSL Ubuntu queried the queue over LAN |
-| 3.10 | Linux client physical print | NOT_TESTED | Paper output from job #3 has not been observed |
+| 3.10 | WSL Ubuntu direct IPP physical print | PASS | The user confirmed paper output from job #3. Native Linux CUPS queue setup remains `NOT_TESTED`. |
 | 3.11 | Windows client receives DNS-SD PTR | PASS | Independently received the mDNS PTR |
-| 3.12 | Windows native curl IPP job completes | PASS | Job #2 reached IPP `completed` with `job-impressions-completed=1` |
-| 3.13 | WSL Ubuntu IPP job completes over LAN | PASS | Job #3 reached IPP `completed` with `job-impressions-completed=1` |
+| 3.12 | Windows native curl IPP job completes and prints | PASS | IPP recorded one impression for job #2. The user confirmed paper output. |
+| 3.13 | WSL Ubuntu IPP job completes over LAN | PASS | Job #3 reached IPP `completed` with `job-impressions-completed=1`. See 3.10 for paper output. |
 
 ## Phase 4: Scan Driver
 
@@ -159,8 +159,8 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | Status | Count |
 |---|---|
 | DETECTED | 8 |
-| NOT_TESTED | 41 |
-| PASS | 18 |
+| NOT_TESTED | 39 |
+| PASS | 20 |
 | FAIL | 1 |
 
-Phase 0 is complete. Phase 1 has live deployment evidence. Phases 2–3 have native-build, protocol and CUPS job evidence. Physical output, Windows system printing, Android, AirPrint, and scanning remain unverified.
+Phase 0 is complete. Phase 1 has live deployment evidence. Phase 2 local USB printing and Phase 3 direct IPP printing from Windows and WSL Ubuntu have user-confirmed paper output. Windows system printing, native Linux CUPS queue setup, Android Mopria, iOS/macOS AirPrint, and scanning remain unverified.

@@ -283,7 +283,7 @@ Linux-Printer-SCX-4521F/
 
 ### Phase 2：打印驱动
 
-SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签名源索引获取，生成 `rastertoqpdl` 和 `pstoqpdl`，`file` 确认两者均为 ELF 32 位 ARM EABI5 hard-float。真实 USB 队列 `onecloud-scx4521f` 仍使用已安装的 Debian armhf 包和精确 SCX-4521F PPD。本地作业 #1 的 IPP 状态为 `completed`，`job-impressions-completed=1`。物理出纸未目击。
+SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签名源索引获取，生成 `rastertoqpdl` 和 `pstoqpdl`，`file` 确认两者均为 ELF 32 位 ARM EABI5 hard-float。真实 USB 队列 `onecloud-scx4521f` 仍使用已安装的 Debian armhf 包和精确 SCX-4521F PPD。本地作业 #1 的 IPP 状态为 `completed`，`job-impressions-completed=1`。用户现场确认作业 #1 的测试页已输出。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -295,7 +295,7 @@ SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签
 
 ### Phase 3：网络打印
 
-CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。Avahi `0.8-10+deb12u1` 限于 `eth0` 和 IPv4。已验证局域网 IPP、DNS-SD 和 `_universal`。Windows 客户端独立收到 mDNS PTR，使用原生 curl 查询 IPP 并提交 #2。WSL Ubuntu 经局域网查询 IPP 并提交 #3。两个作业的 IPP 状态均为 `completed`，`job-impressions-completed=1`。Windows 系统添加队列失败，错误为 `0x80070005`。物理出纸及 Android、iOS/macOS 客户端仍为 `NOT_TESTED`。
+CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。Avahi `0.8-10+deb12u1` 限于 `eth0` 和 IPv4。已验证局域网 IPP、DNS-SD 和 `_universal`。Windows 客户端独立收到 mDNS PTR，使用原生 curl 查询 IPP 并提交 #2。WSL Ubuntu 经局域网查询 IPP 并提交 #3。两个作业的 IPP 状态均为 `completed`，`job-impressions-completed=1`。Windows 系统添加队列失败，错误为 `0x80070005`。用户现场确认作业 #2 和 #3 各输出一页。Android 和 iOS/macOS 客户端仍为 `NOT_TESTED`。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -380,16 +380,16 @@ CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。A
 - [x] armhf 原生编译 SpliX
 - [x] 配置精确 PPD 和真实 USB CUPS 队列
 - [x] 本地 #1 的 IPP 状态为 `completed`
-- [ ] 目击物理测试页
+- [x] 用户现场确认本地测试页已输出
 
 ### Phase 3
 
 - [x] Avahi、局域网 IPP、DNS-SD 和 `_universal` 已验证
-- [x] Windows 收到 mDNS PTR，原生 curl 提交的 IPP 作业 #2 完成
-- [x] WSL Ubuntu 经局域网查询 IPP，作业 #3 完成
+- [x] Windows 收到 mDNS PTR，用户现场确认直连 IPP 作业 #2 已出纸
+- [x] WSL Ubuntu 经局域网查询 IPP，用户现场确认直连 IPP 作业 #3 已出纸
 - [ ] Windows 系统添加队列（`0x80070005`）及物理出纸
 - [ ] Android Mopria 和 iOS/macOS AirPrint 发现及物理出纸
-- [ ] Linux 物理出纸
+- [ ] 原生 Linux CUPS 队列添加及物理出纸
 
 ### Phase 4
 
@@ -465,7 +465,7 @@ CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。A
 | Phase 6 | 低 | Phase 1-5 产物 |
 | Phase 7 | 中 | 全部 |
 
-剩余验收包括物理出纸、原生客户端兼容性及 Phase 4 的 SANE 后端兼容性。
+剩余验收包括原生客户端兼容性及 Phase 4 的 SANE 后端兼容性。
 
 ## O. 最终交付物
 
@@ -506,7 +506,7 @@ CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环，远程管理已关闭。A
 
 ### 待真机验证事项
 
-- 物理出纸及 Windows 系统队列添加
+- Windows 系统队列及原生 Linux CUPS 队列添加和打印
 - SANE 设备枚举、实际扫描和 ADF 扫描
 - AirSane 网络扫描
 - 多平台客户端打印兼容性

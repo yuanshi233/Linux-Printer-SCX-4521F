@@ -63,8 +63,8 @@
 | Phase 0a | 主机硬件调查 | COMPLETED |
 | Phase 0b | 打印机 USB 识别 | COMPLETED |
 | Phase 1 | 项目基础架构 | 真机已部署。服务启动、配置及报告读写、udev 规则匹配已验证。物理拔插和重启待测 |
-| Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 #1 的 IPP 状态为 `completed`，计数 1 页。物理出纸未目击 |
-| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 原生 curl 的 #2 和 WSL Ubuntu 的 #3 均为 IPP `completed`，各计 1 页。Windows 系统添加队列报 `0x80070005`，Android、iOS/macOS 和实物出纸待测 |
+| Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 USB 作业 #1 完成，用户现场确认出纸 |
+| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，Android 和 iOS/macOS 待测 |
 | Phase 4 | 扫描驱动（SANE/xerox_mfp） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 5 | 网络扫描（AirSane/saned） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | 真机自动化验收 | 未开始 |

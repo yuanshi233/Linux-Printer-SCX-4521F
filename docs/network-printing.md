@@ -92,7 +92,7 @@ installation or diagnostics.
 - A Windows client received a printer mDNS response and, via native `curl.exe`,
   queried the queue and submitted IPP job 2. A WSL Ubuntu client queried the
   queue and submitted job 3 via IPP. The server returned `completed` and one
-  impression for both jobs. Physical page output remains unobserved.
+  impression for both jobs. The user confirmed that both pages printed, along with the local USB test page.
 - Windows `Add-Printer` returned `0x80070005` in the available non-elevated
   session. Native Windows queue setup and native Linux CUPS queue setup remain
   unverified. Android Mopria and iOS/macOS AirPrint require their own clients

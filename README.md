@@ -63,8 +63,8 @@ An external configuration supplied to the installer must exist. The installer va
 | Phase 0a | Host hardware survey | COMPLETED |
 | Phase 0b | Printer USB identification | COMPLETED |
 | Phase 1 | Project foundation architecture | Deployed on-device. Unit startup, configuration and report I/O, and udev rule matching verified. Physical hotplug and reboot pending |
-| Phase 2 | Print driver (SpliX) | Native armhf build passed. The real USB queue uses the Debian package. Local job #1 reached IPP `completed` with one impression. Physical output unobserved |
-| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows native curl job #2 and WSL Ubuntu job #3 reached IPP `completed` with one impression each. Windows system queue setup failed with `0x80070005`. Android, iOS/macOS and physical output remain untested |
+| Phase 2 | Print driver (SpliX) | Native armhf build passed. The real USB queue uses the Debian package. Local USB job #1 completed and the user confirmed the printed page |
+| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows direct IPP job #2 and WSL Ubuntu direct IPP job #3 each produced one page, confirmed by the user. Windows system queue setup failed with `0x80070005`. Android and iOS/macOS remain untested |
 | Phase 4 | Scan driver (SANE/xerox_mfp) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 5 | Network scanning (AirSane/saned) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
 | Phase 6 | On-site automated acceptance | Not started |
