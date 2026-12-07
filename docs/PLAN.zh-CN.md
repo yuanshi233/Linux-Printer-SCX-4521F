@@ -96,7 +96,7 @@
 | 1 | USB 探测（lsusb 确认 04e8:3419） | DETECTED（SCX-4x21 Series） |
 | 2 | SANE 设备枚举（scanimage -L） | NOT_TESTED |
 | 3 | 实际扫描（scanimage） | NOT_TESTED |
-| 4 | ADF 扫描（scanadf 或等效） | NOT_TESTED |
+| 4 | 本地 ADF 扫描（`scanimage`） | PASS，两页图像通过校验 |
 
 **不变量**：
 - USB 识别成功 ≠ 扫描成功
@@ -312,7 +312,7 @@ CUPS `2.4.2-3+deb12u11` 仅监听 LAN IPv4 与回环。网页管理限局域网�
 
 ### Phase 4：扫描驱动
 
-2026-12-07 在玩客云安装 Bookworm SANE 1.2.1-2。USB 探测识别 `04e8:3419`，USB 复位后 `xerox_mfp` 可以枚举。设备提供 `Flatbed`、`ADF` 和 `Auto`。Bookworm 后端的平板采集在 `RESERVE_UNIT` 超时。另用 Debian `sane-backends` 源码修订 `1.3.1-3` 隔离构建，取得通过校验的 852 × 1156 灰度 PNG。ADF 待现场放置测试纸。
+2026-12-07 在玩客云安装 Bookworm SANE 1.2.1-2。USB 探测识别 `04e8:3419`，USB 复位后 `xerox_mfp` 可以枚举。设备提供 `Flatbed`、`ADF` 和 `Auto`。Bookworm 后端的平板采集在 `RESERVE_UNIT` 超时。另用 Debian `sane-backends` 源码修订 `1.3.1-3` 隔离构建，取得通过校验的 852 × 1156 灰度 PNG。现场放入两张测试纸后，同一套运行环境明确选择 `ADF` 并限制采集两页，生成两张通过校验的 1284 × 2075 灰度 PNG。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -405,16 +405,16 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 - [x] 安装 SANE 并验证底层 USB 扫描仪探测
 - [x] USB 复位后验证 SANE 枚举及来源选项
 - [x] 使用隔离 SANE 源码构建验证平板 PNG 输出
-- [ ] ADF 多页扫描成功
+- [x] 本地 ADF 扫描两张测试纸，两份图像均通过校验
 
 ### Phase 5
 
 - [x] AirSane 在玩客云编译并运行
 - [x] `_uscan._tcp` 发布和直连 eSCL 能力查询已验证
 - [x] 已在隔离网络验证 saned 枚举
-- [x] 已用真实工具合并样本 PDF
+- [x] 已将两张 ADF 扫描页合并为 PDF，验证页数和图像顺序
 - [x] 直连 eSCL 输出有效平板 PNG
-- [ ] AirScan/Mopria Scan 原生客户端和扫描页 PDF 导出
+- [ ] AirScan/Mopria Scan 原生客户端及网络 ADF 采集
 
 ### Phase 6
 
@@ -427,7 +427,7 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 - [x] 隔离环境安装、卸载、备份和恢复回归测试
 - [x] 已检查真机诊断与开机启用状态
 - [x] 双语文档和变更日志
-- [ ] ADF 采集及其余原生客户端验收
+- [ ] 网络 ADF 及其余原生客户端验收
 
 ## L. 主要技术风险
 
@@ -435,7 +435,7 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 |---|---|---|
 | SpliX 上游停止维护 | 中 | 记录版本、维护 fork 能力、调查 foo2zjs 备选 |
 | SCX-4521F 的 PPD 与检测到的目标/工具链不兼容 | 高 | Phase 2 编译测试；备选 foo2zjs |
-| SCX-4521F 冷启动扫描稳定性及 ADF 尚待验收 | 高 | Phase 4 调查；备选 Samsung 历史驱动 |
+| SCX-4521F 冷启动扫描稳定性及网络 ADF 尚待验收 | 高 | Phase 4 调查；备选 Samsung 历史驱动 |
 | AirSane 原生客户端兼容性和冷启动待验收 | 中 | Phase 5 编译测试；备选 saned |
 | 内存不足以运行 CUPS + SANE | 中 | 限制并发、关闭不必要模块、监控内存 |
 | 存储空间不足 | 低 | 5.5 GB 可用，足够；监控磁盘 |
@@ -456,7 +456,7 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 
 以下信息仍需用户提供或真机验证：
 
-- SCX-4521F 的 ADF 采集与扫描服务启动恢复
+- SCX-4521F 的网络 ADF 采集与扫描服务断电后恢复
 
 ## N. 预估开发复杂度和依赖
 
@@ -471,7 +471,7 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 | Phase 6 | 低 | Phase 1-5 产物 |
 | Phase 7 | 中 | 全部 |
 
-剩余验收包括原生客户端兼容性、ADF 采集及扫描服务启动恢复。
+剩余验收包括原生客户端兼容性、网络 ADF 采集及扫描服务断电后恢复。
 
 ## O. 最终交付物
 
@@ -513,9 +513,9 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 ### 待真机验证事项
 
 - Windows 系统队列及原生 Linux CUPS 队列添加和打印
-- SANE 设备枚举、实际扫描和 ADF 扫描
+- 网络 ADF 采集及扫描服务断电后恢复
 - AirSane 网络扫描
 - 多平台客户端打印兼容性
-- 多页 PDF 合并
+- 网络 ADF 作业的多页 PDF 导出
 - 断电重启后服务恢复
 - 报告持久化和断电保护

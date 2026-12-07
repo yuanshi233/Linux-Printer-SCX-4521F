@@ -96,7 +96,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | 1 | USB detection (lsusb confirms 04e8:3419) | DETECTED (SCX-4x21 Series) |
 | 2 | SANE device enumeration (scanimage -L) | NOT_TESTED |
 | 3 | Actual scan (scanimage) | NOT_TESTED |
-| 4 | ADF scan (scanadf or equivalent) | NOT_TESTED |
+| 4 | Local ADF scan (`scanimage`) | PASS, two validated pages |
 
 **Invariants**:
 - USB identification success ≠ scan success
@@ -312,7 +312,7 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 
 ### Phase 4: Scan Driver
 
-On 2026-12-07, Bookworm SANE 1.2.1-2 detected USB `04e8:3419` and enumerated the scanner through `xerox_mfp` after USB reset. The device declared `Flatbed`, `ADF`, and `Auto`. Bookworm acquisition timed out at `RESERVE_UNIT`. A separate build from Debian `sane-backends` source revision `1.3.1-3` produced a validated 852 × 1156 grayscale PNG. ADF feeding awaits prepared test sheets.
+On 2026-12-07, Bookworm SANE 1.2.1-2 detected USB `04e8:3419` and enumerated the scanner through `xerox_mfp` after USB reset. The device declared `Flatbed`, `ADF`, and `Auto`. Bookworm acquisition timed out at `RESERVE_UNIT`. A separate build from Debian `sane-backends` source revision `1.3.1-3` produced a validated 852 × 1156 grayscale PNG. With two operator-loaded sheets, the same runtime produced two valid 1284 × 2075 grayscale PNGs using explicit `ADF` and `--batch-count=2`.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -405,16 +405,16 @@ Candidate lifecycle checks use an isolated installation root. The existing OneCl
 - [x] SANE installed and USB-level scanner probe verified
 - [x] SANE enumeration and source options verified after USB reset
 - [x] Flatbed yields a valid PNG using the isolated SANE source build
-- [ ] ADF multi-page scan succeeds
+- [x] Local ADF scanned both sheets and both images passed validation
 
 ### Phase 5
 
 - [x] AirSane builds and runs on OneCloud
 - [x] `_uscan._tcp` publication and direct eSCL capabilities verified
 - [x] saned enumeration verified in an isolated network
-- [x] Real PDF merge verified on fixtures
+- [x] The two ADF pages were merged into a PDF and checked for page count and image order
 - [x] Direct eSCL yields a valid flatbed PNG
-- [ ] Native AirScan/Mopria Scan clients and PDF export from scanned pages
+- [ ] Native AirScan/Mopria Scan clients and network ADF acquisition
 
 ### Phase 6
 
@@ -427,7 +427,7 @@ Candidate lifecycle checks use an isolated installation root. The existing OneCl
 - [x] Isolated install, uninstall, backup and restore regression tests
 - [x] On-device diagnostics and autostart state checked
 - [x] Bilingual documentation and release notes
-- [ ] ADF acquisition and remaining native client checks
+- [ ] Network ADF and remaining native client checks
 
 ## L. Major Technical Risks
 
@@ -435,7 +435,7 @@ Candidate lifecycle checks use an isolated installation root. The existing OneCl
 |---|---|---|
 | SpliX upstream ceased maintenance | Medium | Record version, maintain fork capability, investigate foo2zjs |
 | SCX-4521F PPD not usable with the detected target/toolchain | High | Phase 2 compile test; fallback to foo2zjs |
-| SCX-4521F scan reliability across cold starts and ADF remains open | High | Phase 4 investigation; fallback to Samsung historical driver |
+| SCX-4521F scan reliability across cold starts and network ADF remain open | High | Phase 4 investigation; fallback to Samsung historical driver |
 | Native AirSane client compatibility and cold start remain open | Medium | Phase 5 compile test; fallback to saned |
 | Insufficient memory for CUPS + SANE | Medium | Limit concurrency, disable unnecessary modules, monitor memory |
 | Insufficient storage | Low | 5.5 GB available, sufficient; monitor disk |
@@ -456,7 +456,7 @@ The following was confirmed by Phase 0 on-device detection and does not need to 
 
 The following still requires user action or on-device verification:
 
-- SCX-4521F ADF acquisition and scanner boot recovery
+- SCX-4521F network ADF acquisition and scanner recovery after a power loss
 
 ## N. Estimated Development Complexity and Dependencies
 
@@ -471,7 +471,7 @@ The following still requires user action or on-device verification:
 | Phase 6 | Low | Phase 1-5 outputs |
 | Phase 7 | Medium | All |
 
-Remaining acceptance work includes native client compatibility, ADF acquisition and scanner boot recovery.
+Remaining acceptance work includes native client compatibility, network ADF acquisition and scanner recovery after a power loss.
 
 ## O. Final Deliverables
 
@@ -513,9 +513,9 @@ This document strictly distinguishes three categories of information:
 ### Pending On-Device Verification
 
 - Windows system and native Linux CUPS queue setup and print tests
-- SANE device enumeration, actual scan, and ADF scan
+- Network ADF acquisition and scanner recovery after a physical power cycle
 - AirSane network scanning
 - Multi-platform client print compatibility
-- Multi-page PDF merge
+- Multi-page PDF export from a network ADF job
 - Service recovery after power cycle
 - Report persistence and power-loss protection

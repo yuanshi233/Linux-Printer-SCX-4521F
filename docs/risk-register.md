@@ -6,7 +6,7 @@
 |---|---|---|---|---|---|
 | R1 | SpliX upstream appears to have ceased active maintenance | Medium | Phase 2 | Record version, maintain fork capability, investigate foo2zjs as fallback | OPEN |
 | R2 | SCX-4521F print quality and sustained operation remain unverified | High | Phase 2 | Native armhf SpliX build and three printed test pages confirmed. Assess print quality and sustained operation separately. | OPEN |
-| R3 | SCX-4521F ADF and cold-start scanner reliability remain unverified | High | Phase 4–5 | An isolated SANE source build produced valid flatbed images. Exercise ADF and cold startup before expanding supported use. | OPEN |
+| R3 | SCX-4521F network ADF and cold-start scanner reliability remain unverified | High | Phase 4–5 | An isolated SANE source build produced valid flatbed images and a two-page local ADF batch. Verify network ADF and recovery after a physical power cycle. | OPEN |
 | R4 | AirSane client access and discovery depend on scanner readiness | High | Phase 5 | Use the isolated SANE build, verify an eSCL image, and verify native client compatibility and recovery separately. | OPEN |
 | R5 | Insufficient memory for concurrent CUPS + SANE | Medium | Phase 2-5 | Limit concurrency, disable unnecessary modules, monitor memory | OPEN |
 | R6 | USB device delayed or unreliable connection | Medium | Phase 2, 4 | udev hotplug + configurable wait + bounded retries | OPEN |

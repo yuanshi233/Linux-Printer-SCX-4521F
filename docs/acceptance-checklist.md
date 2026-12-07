@@ -27,9 +27,9 @@ Record the tested revision or working-tree snapshot, environment and result for 
 | OFFLINE_TESTED | The automated fixture and mock tests pass, with root-only cases tracked separately. | 2026-12-05 local run: all seven suites passed, including services and the separate UID 0 configuration run. |
 | SIMULATED_INSTALL | Temporary-root install, installed entry points, uninstall, backup verification and restore pass. | 2026-12-05 local run: the install lifecycle suite and the standalone backup verification and restore check passed. |
 | ONECLOUD_DEVICE_TESTED | The named functional check passes on the OneCloud and its output is retained. | Live deployment, service startup, configuration and report I/O, udev rule matching, and the SpliX native build verified. |
-| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | USB identity confirmed and the user confirmed physical output from the local USB queue. Local flatbed scanning produced a valid PNG with the separate SANE runtime. ADF remains `NOT_TESTED`. |
+| PRINTER_HARDWARE_TESTED | The named hardware operation passes on the SCX-4521F and its output is retained. | USB identity confirmed and the user confirmed physical output from the local USB queue. The separate SANE runtime produced a valid local flatbed PNG and two validated local ADF pages. |
 | CLIENT_PRINT_TESTED | A real client submits a job and physical output is observed. | The user confirmed physical output from the Windows curl and WSL Ubuntu direct IPP jobs. |
-| CLIENT_SCAN_TESTED | A real client completes a scan. | Windows direct eSCL returned a validated flatbed PNG. Native apps and ADF remain `NOT_TESTED`. |
+| CLIENT_SCAN_TESTED | A real client completes a scan. | Windows direct eSCL returned a validated flatbed PNG. Native apps and network ADF remain `NOT_TESTED`. |
 
 [Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules and parses XML and workflow YAML.
 
@@ -105,7 +105,7 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | 4.2 | sane-find-scanner identifies scanner | DETECTED | Samsung `04e8:3419` / SCX-4x21 Series. |
 | 4.3 | SANE enumerates the device | DETECTED | `xerox_mfp` reported SAMSUNG/ORION after a manual USB reset. Initial device inquiry had timed out. Device options list `Flatbed`, `ADF`, and `Auto`. |
 | 4.4 | Flatbed image acquisition | PASS | The Bookworm backend timed out at `RESERVE_UNIT`. With an isolated build from Debian source `1.3.1-3`, the explicit flatbed scan produced a validated 852 × 1156 grayscale PNG. |
-| 4.5 | ADF multi-page scan succeeds | NOT_TESTED | ADF source is listed. No confirmed test sheets were loaded and no feed was attempted. |
+| 4.5 | Local ADF multi-page scan succeeds | PASS | The operator loaded two sheets. Explicit `--source=ADF` and `--batch-count=2` produced two validated 1284 × 2075 grayscale PNGs. |
 
 ## Phase 5: Network Scanning
 
@@ -117,7 +117,7 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | 5.4 | Client reads eSCL scanner capabilities | PASS | Independent Windows HTTP client read `ScannerCapabilities` and saw Platen, ADF and PNG support. Native client discovery remains `NOT_TESTED`. |
 | 5.5 | Client acquires an eSCL scan | PASS | With the isolated backend, Windows received HTTP 201 from `ScanJobs`, HTTP 200 from `NextDocument`, and a valid 852 × 1156 PNG. Repeated after live service installation. |
 | 5.6 | saned alternative path enumerates scanner | DETECTED | The SANE net backend listed the scanner through loopback in an isolated network namespace. Remote scan output remains unverified. |
-| 5.7 | Multi-page PDF merge succeeds | SIMULATED | Real `pdfunite` merged two fixture PDFs in order. Scanner-generated pages remain unavailable. |
+| 5.7 | Multi-page PDF merge succeeds | PASS | The two real ADF images were embedded as separate pages and merged with `pdf-merge.sh`. `pdfinfo` found two pages and `pdfimages` verified each page image against its corresponding input. |
 
 ## Phase 6: On-Site Automated Acceptance
 
@@ -159,9 +159,9 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | Status | Count |
 |---|---|
 | DETECTED | 13 |
-| NOT_TESTED | 11 |
-| PASS | 37 |
+| NOT_TESTED | 10 |
+| PASS | 39 |
 | FAIL | 1 |
-| SIMULATED | 6 |
+| SIMULATED | 5 |
 
-Local USB and direct IPP printing have user-confirmed paper output. Local flatbed and direct Windows eSCL returned valid PNG images with the isolated SANE runtime. Client compatibility and remaining physical checks are listed in each phase.
+Local USB and direct IPP printing have user-confirmed paper output. Local flatbed and direct Windows eSCL returned valid PNG images with the isolated SANE runtime. A local ADF batch produced two validated images and a two-page PDF in feed order. Client compatibility and remaining physical checks are listed in each phase.

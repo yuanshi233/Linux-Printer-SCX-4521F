@@ -8,7 +8,7 @@
 | SANE enumeration | Debian Bookworm SANE `1.2.1-2` initially timed out during `INQUIRY`. After a manual USB reset of the idle device, `xerox_mfp` enumerated `SAMSUNG/ORION`. |
 | Source options | The device advertised `Flatbed`, `ADF`, and `Auto`. A query with `--source=Flatbed --all-options` confirmed `Flatbed`. |
 | Flatbed image | `sane_start` failed with I/O error. Bulk read timed out at `RESERVE_UNIT`. A retry with the print interface temporarily unbound also failed. The print interface was rebound. A separate build from Debian `sane-backends` source `1.3.1-3` yielded a 3,762-byte 852 × 1156 grayscale PNG that passed validation. |
-| ADF | Source advertised. Feeding and multi-page acquisition remain `NOT_TESTED` until test sheets are prepared. |
+| ADF | The operator loaded two sheets. Explicit `--source=ADF` with a limit of two pages produced two valid 1284 × 2075 grayscale PNGs at 150 dpi. Each image was embedded in a separate PDF and merged in feed order. |
 
 The upstream [xerox_mfp support description](https://gitlab.com/sane-project/backends/-/raw/master/doc/descriptions/xerox_mfp.desc) lists this device as **Untested**. Keep Samsung historical drivers as a separate candidate. The historical HP/Samsung ULD archive examined in this test contains `libsane-smfp` for i386 and x86_64. A compatible armhf component for this device has yet to be verified.
 

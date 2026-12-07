@@ -65,10 +65,10 @@
 | Phase 1 | 项目基础架构 | 真机已部署。服务启动、配置及报告读写、udev 规则匹配已验证。已验证断电重启后的自动恢复，物理拔插待测 |
 | Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 USB 作业 #1 完成，用户现场确认出纸 |
 | Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，Android 和 iOS/macOS 待测 |
-| Phase 4 | 扫描驱动（SANE/xerox_mfp） | 隔离编译 Debian SANE 1.3.1-3 后平板 PNG 验证通过，ADF 待测 |
-| Phase 5 | 网络扫描（AirSane/saned） | AirSane 已部署，重启后 Windows 直连 eSCL 平板取图及 DNS-SD 验证通过。原生客户端及 ADF 待测 |
+| Phase 4 | 扫描驱动（SANE/xerox_mfp） | 隔离编译 Debian SANE 1.3.1-3 后，平板扫描及两页 ADF 扫描通过 |
+| Phase 5 | 网络扫描（AirSane/saned） | AirSane 已部署，重启后 Windows 直连 eSCL 平板取图及 DNS-SD 验证通过。网络 ADF 及原生客户端待测 |
 | Phase 6 | 真机自动化验收 | 自动报告及跨启动保留已验证，中断恢复及断网检测已模拟验证 |
-| Phase 7 | 正式交付 | 部署及恢复工具已测试，ADF 和原生客户端验收待完成 |
+| Phase 7 | 正式交付 | 部署及恢复工具已测试，ADF 扫描输出已合并为通过校验的两页 PDF。原生客户端验收待完成 |
 
 详细计划见 [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md)。
 
