@@ -417,7 +417,7 @@ init_runtime_dirs() {
 fsync_path() {
     local path=$1 kind=$2
     if command -v python3 >/dev/null 2>&1; then
-        if python3 - "$path" "$kind" >/dev/null 2>&1 <<'ONECLOUD_PY_FSYNC'
+        python3 -I - "$path" "$kind" >/dev/null 2>&1 <<'ONECLOUD_PY_FSYNC'
 import os
 import sys
 
@@ -430,12 +430,9 @@ try:
 finally:
     os.close(fd)
 ONECLOUD_PY_FSYNC
-        then
-            return 0
-        fi
+    else
+        sync -f "$path" 2>/dev/null
     fi
-    command -v sync >/dev/null 2>&1 || return 1
-    sync -f "$path" 2>/dev/null || sync 2>/dev/null || true
 }
 
 # Required durable flow: tmp -> fsync(file) -> rename -> fsync(directory).
@@ -445,7 +442,7 @@ atomic_write_json() {
     base=$(basename -- "$target")
     mkdir -p -- "$dir" 2>/dev/null || return 1
     tmp=$(mktemp "$dir/.${base}.tmp.XXXXXX") || return 1
-    if ! printf '%s\n' "$content" > "$tmp" || ! fsync_path "$tmp" file || ! mv -f -- "$tmp" "$target"; then
+    if ! printf '%s\n' "$content" > "$tmp" || ! fsync_path "$tmp" file || ! mv -fT -- "$tmp" "$target"; then
         rm -f -- "$tmp"
         return 1
     fi
@@ -493,7 +490,7 @@ mark_incomplete_report() {
     [[ -f $source ]] || return 0
     grep -Eq '"incomplete_marker"[[:space:]]*:[[:space:]]*true' "$source" && return 0
     partial="${source}.partial.$(date -u +%Y%m%dT%H%M%SZ)-${BASHPID:-$$}"
-    cp -f -- "$source" "$partial" 2>/dev/null || true
+    cp -- "$source" "$partial" && fsync_path "$partial" file || return 1
     atomic_write_json "$source" "$(incomplete_json "$(basename -- "$source")")"
 }
 
@@ -501,17 +498,19 @@ mark_incomplete_report() {
 # reports are never modified.
 recover_incomplete_reports() {
     [[ -n ${REPORT_DIR:-} && -d $REPORT_DIR ]] || return 0
-    local temp report status=0 marker
-    while IFS= read -r -d '' temp; do
-        marker="$REPORT_DIR/recovered-$(uuid_generate).json"
-        if atomic_write_json "$marker" "$(incomplete_json "$(basename -- "$temp")")"; then
-            mv -f -- "$temp" "${temp}.orphan" 2>/dev/null || true
+    local temp report status=0 marker name
+    for temp in "$REPORT_DIR"/.phase0-*.json.tmp.* "$REPORT_DIR"/.phase0.tmp.*; do
+        [[ -f $temp && ! -L $temp && $temp != *.orphan ]] || continue
+        name=${temp##*/}
+        marker="$REPORT_DIR/recovered-${name#.}.json"
+        if atomic_write_json "$marker" "$(incomplete_json "$name")"; then
+            mv -T -- "$temp" "${temp}.orphan" && fsync_path "$REPORT_DIR" directory || status=1
         else
             status=1
         fi
-    done < <(find "$REPORT_DIR" -maxdepth 1 -type f -name '*.tmp.*' -print0 2>/dev/null)
-    for report in "$REPORT_DIR"/*.json; do
-        [[ -f $report ]] || continue
+    done
+    for report in "$REPORT_DIR"/phase0-*.json; do
+        [[ -f $report && ! -L $report ]] || continue
         report_is_complete "$report" || mark_incomplete_report "$report" || status=1
     done
     return "$status"

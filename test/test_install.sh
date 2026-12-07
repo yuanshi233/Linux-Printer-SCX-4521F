@@ -29,6 +29,7 @@ required=(
     install/onecloud-diagnose.service
     install/99-onecloud-printer.rules
     install/install.sh
+    install/project-files.sh
     install/uninstall.sh
     install/backup.sh
     install/restore.sh
@@ -265,11 +266,17 @@ grep -Fq 'import differs from existing configuration' "$TMP_ROOT/custom-conflict
 grep -Fxq 'SOFTWARE_VERSION=custom-import' "$CUSTOM_ROOT/etc/onecloud-printer/onecloud-printer.conf"
 pass 'custom config is imported into the canonical path; conflicting re-import is rejected'
 
+# A deployment may have local helper files next to the managed scripts.
+local_helper="$LIVE_ROOT/usr/local/lib/onecloud-printer/scan/local-hook.sh"
+printf 'operator file\n' > "$local_helper"
+
 # The root alias must select the same target as it does during installation.
 env -u OCP_ROOT -u OCP_BACKUP_ROOT ONECLOUD_ROOT="$LIVE_ROOT" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/uninstall.sh" >/dev/null
 [[ ! -e "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "project unit remained"
 [[ -f "$preserved_unit" ]] || fail "uninstall removed pre-existing system unit"
+[[ ! -e "$LIVE_ROOT/usr/local/lib/onecloud-printer/scan/scan-adf.sh" ]] || fail 'uninstall left a managed helper installed'
+assert_contains "$local_helper" 'operator file'
 [[ -f "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]] || fail "uninstall removed preserved config"
 [[ -d "$LIVE_ROOT/var/lib/onecloud-printer/backup" ]] || fail "uninstall removed backup"
 grep -Fq 'system_packages_removed=NONE' "$LIVE_ROOT/var/lib/onecloud-printer/reports/"uninstall-*.txt || fail "uninstall report incorrect"

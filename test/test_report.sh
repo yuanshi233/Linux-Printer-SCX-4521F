@@ -115,6 +115,7 @@ assert set(by_id) == {
     "cpu_arch", "cpu_model", "memory", "storage", "usb_controllers", "usb_devices",
     "usb_printer", "os_release", "kernel", "network_interfaces", "cups_installed",
     "sane_installed", "avahi_installed", "cups_active", "saned_active", "avahi_active",
+    "airsaned_active", "saned_socket_active",
 }
 assert by_id["cpu_arch"]["status"] == "FAIL"
 expected = r'quote=" backslash=\ literal=\t C0=' + "".join(map(chr, range(1, 32))) + "\0\ufffd end"
@@ -156,6 +157,16 @@ assert status["printer_usb_status"] == report["printer_usb_status"]
 assert status["overall_phase0_status"] == report["overall_phase0_status"]
 PY
 pass 'diagnose persists report and matching status'
+
+(
+    flock -n 9 || fail 'could not lock fixture report directory'
+    rc=0
+    run_diagnose > "$TMP/busy.out" 2>&1 || rc=$?
+    [[ $rc == 75 ]] || fail "concurrent diagnostic returned $rc"
+    assert_file_contains "$TMP/busy.out" 'Could not acquire the diagnostic report lock'
+) 9> "$TMP/reports/.diagnose.lock"
+[[ $(find "$TMP/reports" -maxdepth 1 -name 'phase0-*.json' | wc -l) -eq 1 ]] || fail 'concurrent diagnostic wrote another report'
+pass 'diagnose refuses concurrent report recovery and publication'
 
 # Generation failure keeps the previous complete report untouched.
 cp "$report" "$TMP/previous.json"

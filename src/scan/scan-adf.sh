@@ -89,7 +89,12 @@ if [[ -z "$OUTPUT_DIR" ]]; then
     }
     OUTPUT_DIR="$AUTO_OUTPUT_DIR/pages"
 fi
-output_target=${OUTPUT_DIR%"${OUTPUT_DIR##*[!/]}"}
+output_target=$OUTPUT_DIR
+while :; do
+    output_target=${output_target%"${output_target##*[!/]}"}
+    [[ $output_target == */. ]] || break
+    output_target=${output_target%/.}
+done
 output_target=${output_target:-/}
 if [[ -L "$output_target" || ( -e "$output_target" && ! -d "$output_target" ) ]]; then
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Refusing symlink or non-directory output target; no ADF scan was started.\n'
@@ -124,7 +129,9 @@ if [[ -d "$output_target" ]] &&
 fi
 
 scan_rc=0
-scanimage_bounded "--$source_option=ADF" --format=png --batch="$STAGING_DIR/page-%04d.png" || scan_rc=$?
+# scanimage treats the entire batch path as a printf format.
+batch_pattern=${STAGING_DIR//%/%%}/page-%04d.png
+scanimage_bounded "--$source_option=ADF" --format=png --batch="$batch_pattern" || scan_rc=$?
 if (( scan_rc != 0 )); then
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nSCAN_SOURCE=ADF\nNOTE=scanimage failed (exit %s); no ADF output was accepted.\n' "$scan_rc"
     exit 1

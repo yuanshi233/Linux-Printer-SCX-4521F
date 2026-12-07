@@ -26,6 +26,10 @@ for input in "$@"; do
         printf 'STATUS=FAIL\nNOTE=Input PDF is missing or unreadable: %s\n' "$input" >&2
         exit 1
     fi
+    if [[ $OUTPUT -ef $input ]]; then
+        printf 'STATUS=FAIL\nNOTE=Output aliases an input PDF: %s\n' "$input" >&2
+        exit 64
+    fi
 done
 if ! command -v pdfunite >/dev/null 2>&1; then
     printf 'STATUS=NOT_TESTED\n'
@@ -33,8 +37,8 @@ if ! command -v pdfunite >/dev/null 2>&1; then
     exit 2
 fi
 
-if [[ -d $OUTPUT ]]; then
-    printf 'STATUS=FAIL\nNOTE=Output must be a file: %s\n' "$OUTPUT" >&2
+if [[ -L $OUTPUT || ( -e $OUTPUT && ! -f $OUTPUT ) ]]; then
+    printf 'STATUS=FAIL\nNOTE=Output must be a regular file: %s\n' "$OUTPUT" >&2
     exit 64
 fi
 work_dir=$(mktemp -d -- "$(dirname -- "$OUTPUT")/.onecloud-pdf.XXXXXX") || {
@@ -50,7 +54,12 @@ pdfunite -- "$@" "$work_dir/merged.pdf" || {
     printf 'STATUS=FAIL\nNOTE=pdfunite failed (exit %s).\n' "$rc" >&2
     exit "$rc"
 }
-if [[ ! -s $work_dir/merged.pdf ]] || ! mv -fT -- "$work_dir/merged.pdf" "$OUTPUT"; then
+# pdfunite can exit successfully even when writing the trailer fails.
+if ! tail -c 7 -- "$work_dir/merged.pdf" | grep -Exq $'%%EOF\r?'; then
+    printf 'STATUS=FAIL\nNOTE=Merged PDF is missing its end marker.\n' >&2
+    exit 74
+fi
+if ! mv -fT -- "$work_dir/merged.pdf" "$OUTPUT"; then
     printf 'STATUS=FAIL\nNOTE=Merged PDF could not be stored: %s\n' "$OUTPUT" >&2
     exit 74
 fi

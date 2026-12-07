@@ -166,20 +166,37 @@ leftover=$(find "$TMP" -name '.status.json.tmp.*' -print -quit)
 [[ -z $leftover ]] || fail 'status temp remains'
 pass 'atomic status write replaces target without temp residue'
 
+(
+    mkdir "$TMP/not-a-json-file"
+    if atomic_write_json "$TMP/not-a-json-file" '{}'; then fail 'JSON published into a directory target'; fi
+    [[ -z $(find "$TMP/not-a-json-file" -mindepth 1 -print -quit) ]] || fail 'temporary file was moved into target'
+    python3() { return 1; }
+    sync() { return 0; }
+    if atomic_write_json "$TMP/unflushed.json" '{}'; then fail 'invalid durability success'; fi
+    [[ ! -e $TMP/unflushed.json ]] || fail 'published after failed sync'
+)
+pass 'JSON rejects directory targets and propagates sync failures'
+
 REPORT="$TMP/reports/complete.json"
 atomic_write_json "$REPORT" '{"report_id":"id","complete":true}'
 assert_file_contains "$REPORT" '"complete":true'
 report_is_complete "$REPORT" || fail 'complete report rejected'
 pass 'atomic complete report write'
 
-printf '{"report_id":"broken","complete":false' > "$TMP/reports/interrupted.json"
-printf '{"report_id":"orphan"' > "$TMP/reports/.phase0.tmp.orphan"
+printf '{"report_id":"broken","complete":false' > "$TMP/reports/phase0-interrupted.json"
+printf '{"report_id":"orphan"' > "$TMP/reports/.phase0.tmp.fixture"
 REPORT_DIR="$TMP/reports" recover_incomplete_reports
 report_is_complete "$TMP/reports/complete.json" || fail 'complete report was modified'
-assert_file_contains "$TMP/reports/interrupted.json" '"incomplete_marker": true'
+assert_file_contains "$TMP/reports/phase0-interrupted.json" '"incomplete_marker": true'
 find "$TMP/reports" -name '*.partial.*' -print -quit | grep -q . || fail 'partial copy not retained'
 find "$TMP/reports" -name 'recovered-*.json' -print -quit | grep -q . || fail 'orphan marker missing'
-pass 'previous incomplete report and orphan temp are marked INCOMPLETE'
+printf 'keep service data\n' > "$TMP/reports/other.json"
+cp -a "$TMP/reports" "$TMP/reports-first"
+REPORT_DIR="$TMP/reports" recover_incomplete_reports
+# The unrelated JSON and the first run's markers stay byte-for-byte intact.
+diff -r "$TMP/reports-first" "$TMP/reports" || fail 'recovery is not idempotent'
+grep -Fxq 'keep service data' "$TMP/reports/other.json" || fail 'unrelated file modified'
+pass 'recovery is idempotent and retains other reports'
 
 # Public service helpers: stable JSON status and bounded USB wait.
 export ONECLOUD_STATUS_DIR="$TMP/status-d"

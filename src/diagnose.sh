@@ -86,16 +86,22 @@ collect_service_items() {
     run_read "$items" cups_active CUPS-active systemctl is-active cups
     run_read "$items" saned_active saned-active systemctl is-active saned
     run_read "$items" avahi_active Avahi-active systemctl is-active avahi-daemon
+    run_read "$items" airsaned_active AirSane-active systemctl is-active airsaned
+    run_read "$items" saned_socket_active SANE-socket-active systemctl is-active saned.socket
 }
 
-main() {
+main() (
     local dry_run=0
     [[ ${1:-} == --dry-run ]] && dry_run=1
     command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required for diagnostics\n' >&2; return 78; }
     load_config
     if (( dry_run == 0 )); then
         init_runtime_dirs || { printf 'Cannot create runtime directories\n' >&2; return 1; }
-        recover_incomplete_reports || true
+        command -v flock >/dev/null 2>&1 || { log_error 'flock is required for persistent diagnostics'; return 78; }
+        local report_lock
+        exec {report_lock}> "$REPORT_DIR/.diagnose.lock" || return 1
+        flock -n -E 75 "$report_lock" || { log_warn 'Could not acquire the diagnostic report lock'; return 75; }
+        recover_incomplete_reports || log_warn 'Some interrupted reports could not be recovered'
     fi
 
     local report_id created_at boot_id version work items complete
@@ -105,7 +111,7 @@ main() {
     boot_id=$(get_boot_id)
     version=$(get_software_version)
     work=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-diagnose.XXXXXX")
-    trap 'rm -rf -- "$work"' RETURN
+    trap 'rm -rf -- "$work"' EXIT
 
     local usb_root=${OCP_USB_SYSFS_ROOT:-${USB_SYSFS_ROOT:-/sys/bus/usb/devices}}
     printer_usb_status=PENDING
@@ -165,7 +171,7 @@ main() {
     fi
     printf 'REPORT=%s\n' "$report_file"
     printf 'STATUS=%s\n' "$overall"
-}
+)
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     main "$@"

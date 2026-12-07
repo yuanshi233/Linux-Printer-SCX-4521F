@@ -22,21 +22,24 @@ RESTORE_SCRIPT="$SCRIPT_DIR/restore.sh"
 [[ -f "$RESTORE_SCRIPT" ]] || die "restore.sh not found next to uninstall.sh"
 
 ROOT_REAL=$(cd -- "$ROOT_PREFIX" 2>/dev/null && pwd -P) || die "target root not found: $ROOT_PREFIX"
-project_units=(onecloud-diagnose.service onecloud-scan.service onecloud-printer.service)
+# shellcheck source=project-files.sh
+. "$SCRIPT_DIR/project-files.sh"
+paths=()
+backup_paths=(--path etc/onecloud-printer/onecloud-printer.conf)
+for entry in "${PROJECT_FILES[@]}"; do
+    read -r _ _ target <<< "$entry"
+    path=$(root_path "$target")
+    [[ ! -e $path || -f $path ]] && [[ ! -L $path ]] || die "managed path is not a regular file: $path"
+    paths+=("$target")
+    backup_paths+=(--path "$target")
+done
 
 REPORT_DIR="${ROOT_REAL%/}/var/lib/onecloud-printer/reports"
 [[ ! -L "$REPORT_DIR" && $(readlink -m -- "$REPORT_DIR") == "$REPORT_DIR" ]] || die "unsafe report directory: $REPORT_DIR"
 mkdir -p -- "$REPORT_DIR"
 
 PREUNINSTALL_BACKUP=$(
-    bash "$BACKUP_SCRIPT" --root "$ROOT_PREFIX" --label pre-uninstall \
-        --path etc/onecloud-printer \
-        --path etc/systemd/system/onecloud-printer.service \
-        --path etc/systemd/system/onecloud-scan.service \
-        --path etc/systemd/system/onecloud-diagnose.service \
-        --path etc/udev/rules.d/99-onecloud-printer.rules \
-        --path etc/logrotate.d/onecloud-printer \
-        --path usr/local/lib/onecloud-printer
+    bash "$BACKUP_SCRIPT" --root "$ROOT_PREFIX" --label pre-uninstall "${backup_paths[@]}"
 )
 log "pre-uninstall backup: $PREUNINSTALL_BACKUP"
 
@@ -45,7 +48,7 @@ if [[ "$ROOT_PREFIX" != "/" || "$SKIP_SYSTEMD" == "1" ]]; then
 else
     command -v systemctl >/dev/null 2>&1 || die "systemctl is required on the live target"
     installed_units=()
-    for unit in "${project_units[@]}"; do
+    for unit in "${PROJECT_UNITS[@]}"; do
         [[ ! -f "/etc/systemd/system/$unit" ]] || installed_units+=("$unit")
     done
     if ((${#installed_units[@]})); then
@@ -54,12 +57,7 @@ else
 fi
 
 removed=()
-for relative in \
-    etc/systemd/system/onecloud-printer.service \
-    etc/systemd/system/onecloud-scan.service \
-    etc/systemd/system/onecloud-diagnose.service \
-    etc/udev/rules.d/99-onecloud-printer.rules \
-    etc/logrotate.d/onecloud-printer; do
+for relative in "${paths[@]}"; do
     path=$(root_path "$relative")
     if [[ -e "$path" || -L "$path" ]]; then
         rm -f -- "$path"
@@ -68,15 +66,10 @@ for relative in \
 done
 
 LIB_DIR=$(root_path /usr/local/lib/onecloud-printer)
-case "$LIB_DIR" in
-    */usr/local/lib/onecloud-printer)
-        if [[ -d "$LIB_DIR" ]]; then
-            rm -rf -- "$LIB_DIR"
-            removed+=("usr/local/lib/onecloud-printer")
-        fi
-        ;;
-    *) die "refusing unsafe library path: $LIB_DIR" ;;
-esac
+# Empty project directories can be removed. Local additions stay in place.
+for dir in "$LIB_DIR/lib" "$LIB_DIR/print" "$LIB_DIR/scan" "$LIB_DIR/network" "$LIB_DIR"; do
+    [[ ! -d $dir || -L $dir ]] || rmdir -- "$dir" 2>/dev/null || true
+done
 
 if [[ "$ROOT_PREFIX" == "/" && "$SKIP_SYSTEMD" != "1" ]]; then
     systemctl daemon-reload

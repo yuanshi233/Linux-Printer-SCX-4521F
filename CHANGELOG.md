@@ -1,5 +1,11 @@
 # Changelog / 变更日志
 
+## Unreleased / 未发布
+
+- Serialize report recovery and writing, preserve local extensions during uninstall, and record AirSane and the saned socket independently. / 串行化报告恢复与写入，卸载保留本地扩展，并独立记录 AirSane 及 saned socket。
+- Bound IPP and DNS-SD probes and retain their status fields on failure. / 限制 IPP 和 DNS-SD 探测时长，失败时完整输出状态。
+- Publish flatbed output atomically, keep ADF batches safe for percent signs in directory names, and reject incomplete PDF writes. / 平板图像原子发布，支持 ADF 输出目录中的百分号，拒绝不完整的 PDF。
+
 ## 2026-12-07
 
 - Confirmed SCX-4521F SANE enumeration and source options after a manual USB reset. The isolated SANE source build produced a valid flatbed PNG. / USB 复位后确认 SANE 枚举和来源，隔离源码构建完成平板图像采集。
