@@ -58,6 +58,56 @@ CUPS_QUEUE='<queue>' ./src/network/ipp-status.sh
 AVAHI_SERVICE_NAME='<published service name>' ./src/network/avahi-status.sh
 ```
 
+## iPhone AirPrint and Android Mopria
+
+The OneCloud CUPS server shares the existing SpliX queue over IPP. CUPS uses
+Avahi to advertise the live queue and its supported formats. Publish the queue
+through CUPS so the advertised formats and display name track the actual queue.
+Keep the static Avahi template unused for this queue to avoid duplicate records.
+
+For a new deployment, confirm the local USB queue works and restrict the IPP
+listener and firewall to the trusted LAN. Allow LAN clients to reach TCP 631
+and exchange mDNS on UDP 5353. On that LAN, enable CUPS printer sharing and mark
+this queue shared. The example uses the deployed queue name. Review other
+queues before enabling global sharing, since CUPS publishes shared queues.
+
+```sh
+sudo cupsctl --share-printers
+sudo lpadmin -p onecloud-scx4521f -o printer-is-shared=true
+```
+
+Use `ipptool` (Debian package `cups-ipp-utils`), `avahi-browse` (`avahi-utils`),
+and `timeout` on a Linux host on the same LAN. Substitute the OneCloud's LAN IPv4
+address without committing it. The installed script is also at
+`/usr/local/lib/onecloud-printer/network/mobile-print-status.sh`.
+
+```sh
+bash src/network/mobile-print-status.sh '<onecloud-lan-ip>' onecloud-scx4521f
+```
+
+The tool matches the DNS-SD address, port and queue path. It checks the AirPrint
+`_universal` subtype and URF advertisement, plus regular IPP discovery, PWG
+Raster and the Mopria marker from CUPS. The IPP test queries the queue and uses
+`Validate-Job` for Apple Raster (`image/urf`), PWG Raster and PDF. Exit `0` means
+all prerequisites were detected, `1` means a check failed, and `2` means a tool
+was unavailable and no check failed. This probe creates no print job. The CUPS
+Mopria TXT marker describes the advertised service and is separate from product
+certification by the Mopria Alliance.
+
+- **iPhone**. Join the Wi-Fi network that reaches the OneCloud LAN. Open a
+  one-page PDF in Files, choose **Share → Print → Printer**, select the CUPS
+  display name and tap **Print**. Record discovery and physical page output
+  separately. [Apple AirPrint instructions](https://support.apple.com/en-us/109349)
+- **Android**. Enable **Mopria Print Service** in the phone's printing settings.
+  From a PDF viewer, choose **Print → All printers** and select the CUPS display
+  name. Record discovery and physical page output separately. To isolate a
+  discovery problem, try adding the OneCloud LAN IP in Mopria and record that as a
+  separate connection test. [Mopria Android instructions](https://mopria.org/print-from-android)
+
+If a phone cannot see the queue, repeat the server checks from the same LAN as
+that phone and check the Wi-Fi segment for guest or client isolation. Keep the
+queue identifier stable when editing the display name in CUPS.
+
 ## Acceptance criteria
 
 `src/network/client-acceptance.sh` lists the independent client matrix and is
@@ -89,6 +139,12 @@ installation or diagnostics.
 - CUPS advertises its live shared queue via Avahi on `eth0` over IPv4. The
   `_ipp._tcp` and `_universal._sub._ipp._tcp` records were observed. The live
   queue supplies the TXT fields. The repository's template was left unused.
+- An independent Windows host queried mDNS and resolved the live `_ipp._tcp`,
+  `_ipps._tcp` and `_universal._sub._ipp._tcp` records. The TXT record identified
+  the queue path and advertised `image/urf`, `image/pwg-raster`, `application/pdf`,
+  a nonempty `URF` profile and the CUPS `mopria-certified=1.3` marker. Live
+  `ipptool` ran four read-only IPP checks against the OneCloud. The attribute
+  check and all three `Validate-Job` requests passed.
 - A Windows client received a printer mDNS response and, via native `curl.exe`,
   queried the queue and submitted IPP job 2. A WSL Ubuntu client queried the
   queue and submitted job 3 via IPP. The server returned `completed` and one

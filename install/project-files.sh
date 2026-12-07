@@ -21,6 +21,8 @@ PROJECT_FILES=(
     '0755 src/network/ipp-status.sh usr/local/lib/onecloud-printer/network/ipp-status.sh'
     '0755 src/network/avahi-status.sh usr/local/lib/onecloud-printer/network/avahi-status.sh'
     '0755 src/network/client-acceptance.sh usr/local/lib/onecloud-printer/network/client-acceptance.sh'
+    '0755 src/network/mobile-print-status.sh usr/local/lib/onecloud-printer/network/mobile-print-status.sh'
+    '0644 src/network/mobile-print.test usr/local/lib/onecloud-printer/network/mobile-print.test'
     '0755 install/backup.sh usr/local/lib/onecloud-printer/backup.sh'
     '0755 install/restore.sh usr/local/lib/onecloud-printer/restore.sh'
     '0644 install/onecloud-printer.service etc/systemd/system/onecloud-printer.service'

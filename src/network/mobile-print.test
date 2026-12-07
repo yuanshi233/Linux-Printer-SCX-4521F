@@ -1,0 +1,52 @@
+{
+    NAME "Mobile IPP queue attributes"
+    OPERATION Get-Printer-Attributes
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR language attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR keyword requested-attributes printer-is-accepting-jobs,document-format-supported,urf-supported,pwg-raster-document-type-supported
+    STATUS successful-ok
+    EXPECT printer-is-accepting-jobs WITH-VALUE true
+    EXPECT document-format-supported WITH-VALUE image/urf
+    EXPECT document-format-supported WITH-VALUE image/pwg-raster
+    EXPECT document-format-supported WITH-VALUE application/pdf
+    EXPECT urf-supported
+    EXPECT pwg-raster-document-type-supported
+}
+
+{
+    NAME "Validate AirPrint raster"
+    OPERATION Validate-Job
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR language attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR mimeMediaType document-format image/urf
+    ATTR boolean ipp-attribute-fidelity true
+    STATUS successful-ok
+}
+
+{
+    NAME "Validate PWG Raster"
+    OPERATION Validate-Job
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR language attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR mimeMediaType document-format image/pwg-raster
+    ATTR boolean ipp-attribute-fidelity true
+    STATUS successful-ok
+}
+
+{
+    NAME "Validate PDF"
+    OPERATION Validate-Job
+    GROUP operation-attributes-tag
+    ATTR charset attributes-charset utf-8
+    ATTR language attributes-natural-language en
+    ATTR uri printer-uri $uri
+    ATTR mimeMediaType document-format application/pdf
+    ATTR boolean ipp-attribute-fidelity true
+    STATUS successful-ok
+}

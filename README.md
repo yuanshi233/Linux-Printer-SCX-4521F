@@ -49,6 +49,8 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 
 Implementation, syntax checks, offline tests and simulated installation have separate evidence. On-device acceptance tracks OneCloud behavior, SCX-4521F hardware, client printing and client scanning independently. See the [acceptance checklist](docs/acceptance-checklist.md#evidence-levels) for scope and current evidence.
 
+For iPhone and Android setup and testing, see [AirPrint and Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria).
+
 ## Configuration
 
 The default configuration path is `/etc/onecloud-printer/onecloud-printer.conf`. At install time and runtime, the first nonempty override wins in this order: `OCP_CONFIG_FILE`, `ONECLOUD_CONFIG`, `ONECLOUD_CONFIG_FILE`. The first is the primary override and the other two are legacy aliases.
@@ -66,7 +68,7 @@ Keep `LOG_DIR` at `/var/log/onecloud-printer` or a subdirectory. Set `REPORT_DIR
 | Phase 0b | Printer USB identification | COMPLETED |
 | Phase 1 | Project foundation architecture | Deployed on-device. Unit startup, configuration and report I/O, and udev rule matching verified. Automatic recovery after a power cycle verified. Physical hotplug pending |
 | Phase 2 | Print driver (SpliX) | Native armhf build passed. The real USB queue uses the Debian package. Local USB job #1 completed and the user confirmed the printed page |
-| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows direct IPP job #2 and WSL Ubuntu direct IPP job #3 each produced one page, confirmed by the user. Windows system queue setup failed with `0x80070005`. Android and iOS/macOS remain untested |
+| Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows direct IPP job #2 and WSL Ubuntu direct IPP job #3 each produced one page, confirmed by the user. Windows system queue setup failed with `0x80070005`. AirPrint and Mopria server-side DNS-SD and IPP format checks passed. Phone discovery and paper output remain untested |
 | Phase 4 | Scan driver (SANE/xerox_mfp) | Flatbed and two-page ADF scans verified with isolated Debian SANE 1.3.1-3 source build |
 | Phase 5 | Network scanning (AirSane/saned) | AirSane deployed. Windows direct eSCL flatbed PNG and DNS-SD verified after reboot. Network ADF and native client apps pending |
 | Phase 6 | On-site automated acceptance | Automatic reports and retention across boots verified. Interrupted write and network isolation exercised |

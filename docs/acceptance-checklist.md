@@ -97,6 +97,8 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | 3.11 | Windows client receives DNS-SD PTR | PASS | Independently received the mDNS PTR |
 | 3.12 | Windows native curl IPP job completes and prints | PASS | IPP recorded one impression for job #2. The user confirmed paper output. |
 | 3.13 | WSL Ubuntu IPP job completes over LAN | PASS | Job #3 reached IPP `completed` with `job-impressions-completed=1`. See 3.10 for paper output. |
+| 3.14 | Mobile DNS-SD advertisement from a LAN host | DETECTED | Live PTR, SRV and TXT for IPP, IPPS and the AirPrint universal subtype. The TXT record advertised URF, PWG Raster and the CUPS Mopria marker. |
+| 3.15 | Mobile IPP formats and `Validate-Job` | PASS | OneCloud returned `successful-ok` for the attribute query and for URF, PWG Raster and PDF. No job was submitted. |
 
 ## Phase 4: Scan Driver
 

@@ -200,4 +200,53 @@ if bash "$ROOT/src/network/client-acceptance.sh" --execute-print \
 fi
 assert_contains "$TMP/refuse.out" 'REFUSED'
 
+mobile="$ROOT/src/network/mobile-print-status.sh"
+cat > "$FAKE/ipptool" <<'EOF'
+#!/usr/bin/env bash
+[[ ${*: -2:1} == ipp://192.0.2.10:631/printers/Office && -r ${!#} ]] || exit 98
+exit "${MOBILE_IPP_RC:-0}"
+EOF
+cat > "$FAKE/avahi-browse" <<'EOF'
+#!/usr/bin/env bash
+host=192.0.2.10 port=631 queue=Office urf='V1.4,W8,RS600' mopria=1.3
+case ${MOBILE_FIXTURE:-good} in
+    other-host) host=192.0.2.11 ;;
+    other-port) port=8631 ;;
+    other-queue) queue=Office2 ;;
+    no-urf) urf='' ;;
+    no-mopria) mopria='' ;;
+    no-airprint) [[ $2 != _universal._sub._ipp._tcp ]] || exit 0 ;;
+esac
+printf '=;eth0;IPv4;Mobile Queue;%s;local;print.local;%s;%s;"rp=printers/%s" "pdl=application/pdf,image/urf,image/pwg-raster" "URF=%s" "mopria-certified=%s"\n' \
+    "$2" "$host" "$port" "$queue" "$urf" "$mopria"
+EOF
+chmod +x "$FAKE/ipptool" "$FAKE/avahi-browse"
+expect_exit 0 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+for status in MOBILE_IPP AIRPRINT_DNS_SD MOPRIA_DNS_SD; do
+    assert_contains "$TMP/mobile.out" "$status=DETECTED"
+done
+for item in AIRPRINT_CLIENT_DISCOVERY AIRPRINT_PRINT MOPRIA_CLIENT_DISCOVERY MOPRIA_PRINT; do
+    assert_contains "$TMP/mobile.out" "$item=NOT_TESTED"
+done
+for mode in other-host other-port other-queue; do
+    MOBILE_FIXTURE=$mode expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+    assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=FAIL'
+    assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=FAIL'
+done
+for mode in no-airprint no-urf; do
+    MOBILE_FIXTURE=$mode expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+    assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=FAIL'
+    assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=DETECTED'
+done
+MOBILE_FIXTURE=no-mopria expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=FAIL'
+MOBILE_IPP_RC=1 expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+assert_contains "$TMP/mobile.out" 'MOBILE_IPP=FAIL'
+PATH="$NO_TIMEOUT" expect_exit 2 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+assert_contains "$TMP/mobile.out" 'MOBILE_IPP=NOT_TESTED'
+assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=NOT_TESTED'
+assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=NOT_TESTED'
+expect_exit 64 "$TMP/mobile.out" bash "$mobile" 192.0.2.256 Office
+expect_exit 64 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 ../Office
+
 printf 'PASS: Phase 3 offline network-printing checks\n'

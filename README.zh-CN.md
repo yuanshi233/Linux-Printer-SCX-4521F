@@ -49,6 +49,8 @@
 
 实现、语法检查、离线测试和模拟安装各自记录。真机验收分别记录玩客云功能、SCX-4521F 硬件、客户端打印和客户端扫描。检查范围与当前证据见 [验收清单](docs/acceptance-checklist.md#evidence-levels)。
 
+iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria)。
+
 ## 配置
 
 默认配置路径为 `/etc/onecloud-printer/onecloud-printer.conf`。安装和运行时按 `OCP_CONFIG_FILE`、`ONECLOUD_CONFIG`、`ONECLOUD_CONFIG_FILE` 的顺序选择第一个非空覆盖。其中 `OCP_CONFIG_FILE` 为主覆盖，后两项用于兼容旧配置。
@@ -66,7 +68,7 @@
 | Phase 0b | 打印机 USB 识别 | COMPLETED |
 | Phase 1 | 项目基础架构 | 真机已部署。服务启动、配置及报告读写、udev 规则匹配已验证。已验证断电重启后的自动恢复，物理拔插待测 |
 | Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 USB 作业 #1 完成，用户现场确认出纸 |
-| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，Android 和 iOS/macOS 待测 |
+| Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，AirPrint 和 Mopria 服务端 DNS-SD 与 IPP 格式检查通过。手机发现与实际出纸待测 |
 | Phase 4 | 扫描驱动（SANE/xerox_mfp） | 隔离编译 Debian SANE 1.3.1-3 后，平板扫描及两页 ADF 扫描通过 |
 | Phase 5 | 网络扫描（AirSane/saned） | AirSane 已部署，重启后 Windows 直连 eSCL 平板取图及 DNS-SD 验证通过。网络 ADF 及原生客户端待测 |
 | Phase 6 | 真机自动化验收 | 自动报告及跨启动保留已验证，中断恢复及断网检测已模拟验证 |
