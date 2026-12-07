@@ -87,6 +87,13 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party license notices |
 | [LICENSE](LICENSE) | MIT license |
 
+## Security Model
+
+- This project is designed for a trusted LAN only. Do not expose IPP (631), eSCL (8090), or the CUPS administration port to the public internet or untrusted network segments.
+- IPP printing on the LAN is unauthenticated by default; CUPS web administration requires HTTPS and administrator credentials.
+- AirSane listens only on eth0, uses a client allowlist, and has its web interface disabled; the saned template allows localhost only and must be changed to one explicit client address before use.
+- mDNS/DNS-SD does not protect against spoofing on the same network segment; a discovered service is not an authenticated service.
+
 ## License
 
 - Original code: MIT

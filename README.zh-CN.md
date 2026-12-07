@@ -87,6 +87,13 @@
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方许可证声明 |
 | [LICENSE](LICENSE) | MIT 许可证 |
 
+## 安全边界
+
+- 本项目仅适用于可信局域网，不要将 IPP (631)、eSCL (8090) 或 CUPS 管理端口暴露到公网或不可信网段。
+- 局域网内 IPP 打印默认无认证；CUPS Web 管理必须走 HTTPS 并登录管理员。
+- AirSane 仅监听 eth0、使用客户端白名单且关闭 Web 界面；saned 默认模板只允许本机，启用前必须改成明确的单个客户端地址。
+- mDNS/DNS-SD 不防同网段伪造，发现服务 ≠ 已认证服务。
+
 ## 许可证
 
 - 自有代码：MIT
