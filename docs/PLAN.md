@@ -312,6 +312,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 
 ### Phase 4: Scan Driver
 
+On 2026-12-07, Bookworm SANE 1.2.1-2 detected USB `04e8:3419` and enumerated the scanner through `xerox_mfp` after USB reset. The device declared `Flatbed`, `ADF`, and `Auto`. Bookworm acquisition timed out at `RESERVE_UNIT`. A separate build from Debian `sane-backends` source revision `1.3.1-3` produced a validated 852 × 1156 grayscale PNG. ADF feeding awaits prepared test sheets.
+
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | SANE install | Scan framework | config/sane/ | apt install | Phase 1 | scanimage -L | Backend loaded | Check deps |
@@ -323,6 +325,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 
 ### Phase 5: Network Scanning
 
+AirSane v0.4.16 built on armhf. The installed service advertises `_uscan._tcp`. With the isolated SANE build, a Windows LAN client obtained and validated a flatbed PNG through eSCL, including after a software reboot. saned enumerated the device via an isolated loopback test. See [scan evidence](drivers/airsane.md).
+
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
 | AirSane research | eSCL approach | src/airsane-research.md | AirSane docs | Phase 4 | Compile test | Service starts | Try saned |
@@ -333,6 +337,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 
 ### Phase 6: On-Site Automated Acceptance
 
+On-device evidence covers auto-start, unattended USB detection, and complete reports retained across boots. An isolated network namespace and an injected partial report verified no-network USB detection and recovery without altering the preceding complete report.
+
 - Carry OneCloud to the SCX-4521F location
 - Only connect power, USB, and Ethernet
 - Device automatically boots, detects, and saves report
@@ -340,6 +346,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 - All items verified against acceptance-checklist.md
 
 ### Phase 7: Final Delivery
+
+Candidate lifecycle checks use an isolated installation root. The existing OneCloud deployment remains available. The [changelog](../CHANGELOG.md) records changes and the acceptance checklist tracks open hardware and client outcomes.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -394,35 +402,32 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 
 ### Phase 4
 
-- [ ] SANE installed
-- [ ] sane-find-scanner identifies scanner
-- [ ] scanimage -L enumerates device
-- [ ] scanimage actual scan succeeds
+- [x] SANE installed and USB-level scanner probe verified
+- [x] SANE enumeration and source options verified after USB reset
+- [x] Flatbed yields a valid PNG using the isolated SANE source build
 - [ ] ADF multi-page scan succeeds
 
 ### Phase 5
 
-- [ ] AirSane compiles
-- [ ] mDNS declares scan service
-- [ ] Client discovers and scans
-- [ ] saned alternative path verified
-- [ ] Multi-page PDF merge succeeds
+- [x] AirSane builds and runs on OneCloud
+- [x] `_uscan._tcp` publication and direct eSCL capabilities verified
+- [x] saned enumeration verified in an isolated network
+- [x] Real PDF merge verified on fixtures
+- [x] Direct eSCL yields a valid flatbed PNG
+- [ ] Native AirScan/Mopria Scan clients and PDF export from scanned pages
 
 ### Phase 6
 
-- [ ] OneCloud auto-starts
-- [ ] Detection completes without SSH
-- [ ] Report persisted to /var/lib/onecloud-printer/reports/
-- [ ] Report survives power cycle
-- [ ] Hardware detection works without network
+- [x] Automatic startup, USB detection and reports retained across boots
+- [x] Interrupted report recovery and isolated no-network USB detection tested
+- [ ] Physical Ethernet-disconnected boot and interruption during an actual write
 
 ### Phase 7
 
-- [ ] One-click install passes
-- [ ] One-click uninstall passes
-- [ ] Autostart passes
-- [ ] Full diagnostics pass
-- [ ] Chinese doc link check passes
+- [x] Isolated install, uninstall, backup and restore regression tests
+- [x] On-device diagnostics and autostart state checked
+- [x] Bilingual documentation and release notes
+- [ ] ADF acquisition and remaining native client checks
 
 ## L. Major Technical Risks
 
@@ -430,8 +435,8 @@ CUPS `2.4.2-3+deb12u11` listens on LAN IPv4 and loopback. Web administration req
 |---|---|---|
 | SpliX upstream ceased maintenance | Medium | Record version, maintain fork capability, investigate foo2zjs |
 | SCX-4521F PPD not usable with the detected target/toolchain | High | Phase 2 compile test; fallback to foo2zjs |
-| SANE xerox_mfp lacks support for 04e8:3419 | High | Phase 4 investigation; fallback to Samsung historical driver |
-| AirSane compilation difficulty on the detected target/toolchain | Medium | Phase 5 compile test; fallback to saned |
+| SCX-4521F scan reliability across cold starts and ADF remains open | High | Phase 4 investigation; fallback to Samsung historical driver |
+| Native AirSane client compatibility and cold start remain open | Medium | Phase 5 compile test; fallback to saned |
 | Insufficient memory for CUPS + SANE | Medium | Limit concurrency, disable unnecessary modules, monitor memory |
 | Insufficient storage | Low | 5.5 GB available, sufficient; monitor disk |
 | USB device delayed or unreliable | Medium | udev hotplug + 180s wait + bounded retries |
@@ -451,7 +456,7 @@ The following was confirmed by Phase 0 on-device detection and does not need to 
 
 The following still requires user action or on-device verification:
 
-- Whether SCX-4521F scan backend is usable (requires Phase 4 on-device test)
+- SCX-4521F ADF acquisition and scanner boot recovery
 
 ## N. Estimated Development Complexity and Dependencies
 
@@ -466,7 +471,7 @@ The following still requires user action or on-device verification:
 | Phase 6 | Low | Phase 1-5 outputs |
 | Phase 7 | Medium | All |
 
-Remaining acceptance work includes native client compatibility and Phase 4 SANE backend compatibility.
+Remaining acceptance work includes native client compatibility, ADF acquisition and scanner boot recovery.
 
 ## O. Final Deliverables
 

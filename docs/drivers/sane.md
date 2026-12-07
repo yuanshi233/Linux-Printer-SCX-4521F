@@ -1,68 +1,24 @@
 # SANE scan research
 
-Status: **research only**. No OneCloud scan has been run for this slice.
+## OneCloud results on 2026-12-07
 
-## Backend position
+| Check | Evidence |
+|---|---|
+| USB | `lsusb` and `sane-find-scanner` reported Samsung `04e8:3419` (SCX-4x21 Series). |
+| SANE enumeration | Debian Bookworm SANE `1.2.1-2` initially timed out during `INQUIRY`. After a manual USB reset of the idle device, `xerox_mfp` enumerated `SAMSUNG/ORION`. |
+| Source options | The device advertised `Flatbed`, `ADF`, and `Auto`. A query with `--source=Flatbed --all-options` confirmed `Flatbed`. |
+| Flatbed image | `sane_start` failed with I/O error. Bulk read timed out at `RESERVE_UNIT`. A retry with the print interface temporarily unbound also failed. The print interface was rebound. A separate build from Debian `sane-backends` source `1.3.1-3` yielded a 3,762-byte 852 × 1156 grayscale PNG that passed validation. |
+| ADF | Source advertised. Feeding and multi-page acquisition remain `NOT_TESTED` until test sheets are prepared. |
 
-- Primary research backend: xerox_mfp.
-- Samsung historical driver: a separate candidate requiring its own license,
-  target/toolchain, device access, and real-hardware investigation.
-- No standalone samsung SANE backend is asserted without evidence.
-- The SANE xerox_mfp description lists Samsung SCX-4x21 at USB 04e8:3419
-  with status **untested** (backend version 1.0-13). The local SCX-4521F
-  remains unverified until enumerated and scanned on hardware.
+The upstream [xerox_mfp support description](https://gitlab.com/sane-project/backends/-/raw/master/doc/descriptions/xerox_mfp.desc) lists this device as **Untested**. Keep Samsung historical drivers as a separate candidate. The historical HP/Samsung ULD archive examined in this test contains `libsane-smfp` for i386 and x86_64. A compatible armhf component for this device has yet to be verified.
 
-Upstream reference:
-<https://gitlab.com/sane-project/backends/-/raw/master/doc/descriptions/xerox_mfp.desc>
+The successful runtime was linked from the separate build directory. The Debian source revision is `1.3.1-3`, although the generated `scanimage -V` still emits `1.2.1-debian`. The installed Bookworm libraries remain intact. Use the deployed AirSane endpoint for scanning or explicitly run the isolated frontend with its own `LD_LIBRARY_PATH` and `SANE_CONFIG_DIR` as described in the [AirSane notes](airsane.md).
 
-## Five independent checks
+## Operator checks
 
-| Level | Check | Success evidence | What it does not prove |
-|---|---|---|---|
-| 1 | USB identification | Target VID/PID appears in sysfs or lsusb | SANE support or scan success |
-| 2 | Low-level USB probe | sane-find-scanner reports a scanner | Backend support or scan success |
-| 3 | SANE enumeration | scanimage -L prints a device line | Data can actually be acquired |
-| 4 | Flatbed scan | Explicit bounded scanimage run creates a readable image | ADF works |
-| 5 | ADF scan | Explicit bounded batch scan produces expected pages in order | Flatbed or network client works |
+1. Run `lsusb -d 04e8:3419`, then `sane-find-scanner -q` and `scanimage -L`. Check the reported device and `scanimage -d <device> --all-options` before selecting a source.
+2. If enumeration fails, reproduce from a fresh printer power cycle and capture `SANE_DEBUG_XEROX_MFP=15` output. Keep the shared print queue idle during scanner troubleshooting.
+3. Run `src/scan/scan-flat.sh` with an explicit device, a `SCAN_TIMEOUT` in seconds, `AUTO_SCAN_TEST=1` for that process, and `--confirm`. The output must be nonempty and valid.
+4. For ADF, load non-sensitive test pages, verify `ADF` is available, and use `src/scan/scan-adf.sh` with `AUTO_ADF_TEST=1`, `--confirm`, a timeout, and a new or empty output directory. Confirm page count, order, and completeness.
 
-src/scan/usb-detect.sh checks level 1. src/scan/sane-detect.sh keeps levels
-1-3 separate and always reports levels 4-5 as NOT_TESTED.
-scan-flat.sh and scan-adf.sh are separate, confirmation-gated tools and are
-never invoked by detection.
-
-## Guarded scan tools
-
-Both scan tools require an explicit --confirm, the corresponding enable
-setting (AUTO_SCAN_TEST=1 or AUTO_ADF_TEST=1), an installed scanimage, and a
-bounded SCAN_TIMEOUT. Defaults are safe: no scan or paper feed. A missing
-confirmation or disabled setting returns SKIPPED. The tools do not install
-packages, discover a device, or claim network-scan success.
-
-ADF additionally requires an operator to load paper and inspect page count,
-order, and completeness. A successful flatbed scan does not prove ADF works.
-
-## Real-hardware acceptance sequence
-
-1. Run USB detection and record USB_DETECTION.
-2. Run sane-find-scanner and record its independent state.
-3. Run scanimage -L and record enumeration separately.
-4. Only after explicit authorization, run a bounded flatbed scan and inspect
-   the output image.
-5. Only after a separate explicit authorization, run a bounded ADF scan with
-   paper loaded and inspect every page.
-6. Record failures without promoting DETECTED to PASS.
-
-## Dependencies and licensing
-
-SANE packages and xerox_mfp are third-party components under their own
-licenses (GPL-2.0 with possible backend exceptions). No third-party code is
-bundled here. Do not relabel third-party code as MIT. Confirm the exact Debian
-package version and license before redistribution.
-
-## Pending verification
-
-- Target OneCloud toolchain/target architecture build and package selection.
-- Whether 04e8:3419 is actually exposed by the real printer.
-- Whether xerox_mfp enumerates and scans the real SCX-4521F.
-- Flatbed and ADF behavior, page count, quality, and failures.
-- Whether the historical Samsung path is legally and technically usable.
+The detector and the boot service only probe. Both manual entry points default to skipping acquisition. Leave the automatic test flags at zero in the deployed configuration. SANE and its backends are independently installed under their respective licenses.

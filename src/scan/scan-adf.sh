@@ -35,6 +35,7 @@ Usage: scan-adf.sh --confirm [--device SANE_DEVICE] [--output-dir DIR]
 
 Refuses unless --confirm is supplied and AUTO_ADF_TEST=1. This can feed paper;
 run it only as an explicit operator-authorized test with paper loaded.
+Output directory must be new or empty.
 Environment: SCAN_DEVICE, SCAN_OUTPUT_DIR, SCAN_TIMEOUT (1-600 seconds).
 USAGE
 }
@@ -64,7 +65,7 @@ fi
 case "$TIMEOUT" in
     ''|*[!0-9]*) printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=SCAN_TIMEOUT must be numeric; no ADF feed or scan was started.\n'; exit 64 ;;
 esac
-if ! scan_timeout_in_range 600; then
+if ! TIMEOUT=$(scan_decimal_in_range "$TIMEOUT" 600); then
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=SCAN_TIMEOUT must be between 1 and 600 seconds; no ADF feed or scan was started.\n'
     exit 64
 fi
@@ -88,19 +89,39 @@ if [[ -z "$OUTPUT_DIR" ]]; then
     }
     OUTPUT_DIR="$AUTO_OUTPUT_DIR/pages"
 fi
-if [[ -L "$OUTPUT_DIR" ]]; then
-    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Refusing symlink output directory; no ADF scan was started.\n'
+output_target=${OUTPUT_DIR%"${OUTPUT_DIR##*[!/]}"}
+output_target=${output_target:-/}
+if [[ -L "$output_target" || ( -e "$output_target" && ! -d "$output_target" ) ]]; then
+    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Refusing symlink or non-directory output target; no ADF scan was started.\n'
     exit 64
 fi
-WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-adf-work.XXXXXX") || {
+shopt -s nullglob dotglob
+existing=("$output_target"/*)
+if (( ${#existing[@]} )); then
+    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Output directory is not empty; no ADF scan was started.\n'
+    exit 64
+fi
+output_target=$(realpath -m -- "$output_target") &&
+    output_parent=$(dirname -- "$output_target") && mkdir -p -- "$output_parent" || {
+    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Cannot create the output parent directory; no ADF scan was started.\n'
+    exit 73
+}
+# Stage on the destination filesystem so publication is a single rename.
+WORK_DIR=$(mktemp -d -- "$output_parent/.onecloud-adf-work.XXXXXX") || {
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Cannot create a private staging directory; no ADF scan was started.\n'
     exit 73
 }
 STAGING_DIR="$WORK_DIR/pages"
-mkdir -p -- "$STAGING_DIR" || {
+mkdir -- "$STAGING_DIR" || {
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Cannot create ADF staging directory; no ADF scan was started.\n'
     exit 73
 }
+
+if [[ -d "$output_target" ]] &&
+    ! { chown --reference="$output_target" -- "$STAGING_DIR" && chmod --reference="$output_target" -- "$STAGING_DIR"; }; then
+    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nNOTE=Cannot preserve output directory ownership or mode; no ADF scan was started.\n'
+    exit 73
+fi
 
 scan_rc=0
 scanimage_bounded "--$source_option=ADF" --format=png --batch="$STAGING_DIR/page-%04d.png" || scan_rc=$?
@@ -109,7 +130,6 @@ if (( scan_rc != 0 )); then
     exit 1
 fi
 
-shopt -s nullglob
 pages=("$STAGING_DIR"/page-*.png)
 if (( ${#pages[@]} == 0 )); then
     printf 'STATUS=FAIL\nADF_STATUS=FAIL\nSCAN_SOURCE=ADF\nNOTE=scanimage returned success but produced no ADF pages.\n'
@@ -122,17 +142,10 @@ for page in "${pages[@]}"; do
     fi
 done
 
-mkdir -p -- "$OUTPUT_DIR" || {
-    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nSCAN_SOURCE=ADF\nNOTE=Cannot create ADF output directory.\n'
-    exit 73
+mv -fT -- "$STAGING_DIR" "$output_target" || {
+    printf 'STATUS=FAIL\nADF_STATUS=FAIL\nSCAN_SOURCE=ADF\nNOTE=Validated ADF batch could not be stored.\n'
+    exit 74
 }
-for page in "${pages[@]}"; do
-    target="$OUTPUT_DIR/$(basename -- "$page")"
-    mv -fT -- "$page" "$target" || {
-        printf 'STATUS=FAIL\nADF_STATUS=FAIL\nSCAN_SOURCE=ADF\nNOTE=Validated ADF page could not be stored.\n'
-        exit 74
-    }
-done
 SCAN_SUCCEEDED=1
 
 printf 'STATUS=PASS\nADF_STATUS=PASS\nSCAN_MODE=ADF\nSCAN_SOURCE=ADF\nSOURCE_OPTION=%s\nOUTPUT_DIR=%s\nPAGE_COUNT=%s\nFLATBED_STATUS=NOT_TESTED\n' "$source_option" "$OUTPUT_DIR" "${#pages[@]}"

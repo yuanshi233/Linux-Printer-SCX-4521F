@@ -11,13 +11,13 @@ STATUS=NOT_TESTED; no package installation is attempted.
 USAGE
 }
 
+if [[ ${1:-} == -h || ${1:-} == --help ]]; then
+    usage
+    exit 0
+fi
 if (($# < 3)); then
     usage >&2
     exit 64
-fi
-if [[ "$1" == -h || "$1" == --help ]]; then
-    usage
-    exit 0
 fi
 OUTPUT=$1
 shift
@@ -33,9 +33,25 @@ if ! command -v pdfunite >/dev/null 2>&1; then
     exit 2
 fi
 
-tmp="${OUTPUT}.tmp.$$"
-trap 'rm -f -- "$tmp"' EXIT
-pdfunite -- "$@" "$tmp"
-mv -f -- "$tmp" "$OUTPUT"
-trap - EXIT
+if [[ -d $OUTPUT ]]; then
+    printf 'STATUS=FAIL\nNOTE=Output must be a file: %s\n' "$OUTPUT" >&2
+    exit 64
+fi
+work_dir=$(mktemp -d -- "$(dirname -- "$OUTPUT")/.onecloud-pdf.XXXXXX") || {
+    printf 'STATUS=FAIL\nNOTE=Cannot stage merged PDF next to %s\n' "$OUTPUT" >&2
+    exit 73
+}
+trap 'rm -rf -- "$work_dir"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+pdfunite -- "$@" "$work_dir/merged.pdf" || {
+    rc=$?
+    printf 'STATUS=FAIL\nNOTE=pdfunite failed (exit %s).\n' "$rc" >&2
+    exit "$rc"
+}
+if [[ ! -s $work_dir/merged.pdf ]] || ! mv -fT -- "$work_dir/merged.pdf" "$OUTPUT"; then
+    printf 'STATUS=FAIL\nNOTE=Merged PDF could not be stored: %s\n' "$OUTPUT" >&2
+    exit 74
+fi
 printf 'STATUS=PASS\nOUTPUT=%s\n' "$OUTPUT"

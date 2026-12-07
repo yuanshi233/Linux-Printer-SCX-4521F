@@ -64,7 +64,7 @@ fi
 case "$TIMEOUT" in
     ''|*[!0-9]*) printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=SCAN_TIMEOUT must be numeric; no scan was started.\n'; exit 64 ;;
 esac
-if ! scan_timeout_in_range 300; then
+if ! TIMEOUT=$(scan_decimal_in_range "$TIMEOUT" 300); then
     printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=SCAN_TIMEOUT must be between 1 and 300 seconds; no scan was started.\n'
     exit 64
 fi

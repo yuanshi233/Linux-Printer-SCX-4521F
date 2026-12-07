@@ -54,8 +54,26 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
-      # Upload the SARIF file generated in the previous step
+      - name: Check for uploadable analyzer runs
+        id: sarif
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          document = json.loads(Path("results.sarif").read_text(encoding="utf-8"))
+          runs = document.get("runs")
+          if document.get("version") != "2.1.0" or not isinstance(runs, list):
+              raise SystemExit("Invalid Codacy SARIF document")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"upload={'true' if runs else 'false'}", file=output)
+          if not runs:
+              print("::warning::Codacy reported no analyzer runs. No Code Scanning result was uploaded.")
+          PY
+
       - name: Upload SARIF results file
-        uses: github/codeql-action/upload-sarif@v3
+        if: steps.sarif.outputs.upload == 'true'
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: results.sarif

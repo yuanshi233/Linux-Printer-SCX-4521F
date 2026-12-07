@@ -1,0 +1,13 @@
+# Changelog / 变更日志
+
+## 2026-12-07
+
+- Confirmed SCX-4521F SANE enumeration and source options after a manual USB reset. The isolated SANE source build produced a valid flatbed PNG. / USB 复位后确认 SANE 枚举和来源，隔离源码构建完成平板图像采集。
+- Built AirSane v0.4.16 on armhf and deployed DNS-SD and verified a Windows direct eSCL scan after reboot and isolated saned enumeration. / 在 armhf 部署并验证 AirSane 广播及 Windows 直连 eSCL 取图，重启后复测通过，另在隔离环境验证 saned 枚举。
+- Hardened ADF output, PDF merging and installation, uninstallation, backup and restore. / 加固 ADF 输出、PDF 合并及安装、卸载、备份和恢复。
+- Verified retained diagnostic reports across boots and exercised interrupted report recovery. / 核对跨启动保留的诊断报告并验证中断恢复。
+
+## 2026-12-05
+
+- Deployed CUPS/SpliX on the OneCloud. The user confirmed three pages from local USB and Windows and WSL direct IPP jobs. / 部署 CUPS/SpliX，用户确认本地 USB 和 Windows、WSL 直连 IPP 的三张测试页已输出。
+- Verified print service recovery after a power cycle and enabled authenticated HTTPS web administration on the LAN. / 验证断电重启后的打印服务恢复，并启用局域网 HTTPS 登录管理。

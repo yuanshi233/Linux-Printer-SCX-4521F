@@ -65,10 +65,10 @@ An external configuration supplied to the installer must exist. The installer va
 | Phase 1 | Project foundation architecture | Deployed on-device. Unit startup, configuration and report I/O, and udev rule matching verified. Automatic recovery after a power cycle verified. Physical hotplug pending |
 | Phase 2 | Print driver (SpliX) | Native armhf build passed. The real USB queue uses the Debian package. Local USB job #1 completed and the user confirmed the printed page |
 | Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows direct IPP job #2 and WSL Ubuntu direct IPP job #3 each produced one page, confirmed by the user. Windows system queue setup failed with `0x80070005`. Android and iOS/macOS remain untested |
-| Phase 4 | Scan driver (SANE/xerox_mfp) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
-| Phase 5 | Network scanning (AirSane/saned) | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
-| Phase 6 | On-site automated acceptance | Not started |
-| Phase 7 | Final delivery | Not started |
+| Phase 4 | Scan driver (SANE/xerox_mfp) | Flatbed PNG verified with isolated Debian SANE 1.3.1-3 source build. ADF pending |
+| Phase 5 | Network scanning (AirSane/saned) | AirSane deployed. Windows direct eSCL flatbed PNG and DNS-SD verified after reboot. Native clients and ADF pending |
+| Phase 6 | On-site automated acceptance | Automatic reports and retention across boots verified. Interrupted write and network isolation exercised |
+| Phase 7 | Final delivery | Deployment and recovery tooling tested. ADF and native client checks remain open |
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
 
@@ -99,11 +99,11 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 | Print framework | CUPS | Installed `2.4.2-3+deb12u11`. Local USB queue and network IPP verified |
 | Print driver | SpliX | Real queue uses Debian armhf `2.0.0+svn315-7` with the exact SCX-4521F PPD. Native build of the same version passed |
 | Alternative driver | foo2zjs | Not investigated |
-| Scan framework | SANE | Not installed |
-| Scan backend | xerox_mfp (primary research) | Not verified |
+| Scan framework | SANE | Bookworm 1.2.1-2 installed on the test OneCloud |
+| Scan backend | xerox_mfp (primary research) | Flatbed capture verified with the isolated 1.3.1-3 source build |
 | Alternative backend | Samsung historical driver | Not investigated |
-| Network scan | AirSane (priority research) | Not compiled |
-| Alternative network scan | saned | Not verified |
+| Network scan | AirSane (priority research) | v0.4.16 deployed on armhf. Direct eSCL output verified |
+| Alternative network scan | saned | Enumeration verified through saned in an isolated network |
 | Service discovery | Avahi/mDNS | Installed `0.8-10+deb12u1`. DNS-SD and `_universal` verified on `eth0` IPv4 |
 
 ## Contributing

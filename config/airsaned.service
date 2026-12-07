@@ -1,0 +1,21 @@
+[Unit]
+Description=AirSane LAN scanner for OneCloud
+Wants=network-online.target
+After=network-online.target avahi-daemon.service
+
+[Service]
+User=saned
+Group=saned
+SupplementaryGroups=lp
+Environment=SANE_CONFIG_DIR=/etc/airsane/onecloud
+Environment=LD_LIBRARY_PATH=/opt/onecloud-scan/lib:/opt/onecloud-scan/lib/sane
+ExecStartPre=/usr/bin/test -s /etc/airsane/onecloud/access.conf
+ExecStart=/opt/onecloud-scan/bin/airsaned --interface=eth0 --listen-port=8090 --access-file=/etc/airsane/onecloud/access.conf --local-scanners-only=true --web-interface=false --reset-option=false --access-log=-
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

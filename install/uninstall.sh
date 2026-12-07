@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 umask 027
 
-ROOT_PREFIX="${OCP_ROOT:-/}"
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+ROOT_PREFIX="${OCP_ROOT:-${ONECLOUD_ROOT:-/}}"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 SKIP_SYSTEMD=${OCP_SKIP_SYSTEMD:-0}
 
 ROOT_PREFIX="${ROOT_PREFIX%/}"
@@ -18,10 +18,15 @@ log() { printf '%s\n' "$*" >&2; }
 
 BACKUP_SCRIPT="$SCRIPT_DIR/backup.sh"
 [[ -f "$BACKUP_SCRIPT" ]] || die "backup.sh not found next to uninstall.sh"
+RESTORE_SCRIPT="$SCRIPT_DIR/restore.sh"
+[[ -f "$RESTORE_SCRIPT" ]] || die "restore.sh not found next to uninstall.sh"
 
-STATE_DIR=$(root_path /var/lib/onecloud-printer)
-REPORT_DIR="$STATE_DIR/reports"
-mkdir -p "$REPORT_DIR"
+ROOT_REAL=$(cd -- "$ROOT_PREFIX" 2>/dev/null && pwd -P) || die "target root not found: $ROOT_PREFIX"
+project_units=(onecloud-diagnose.service onecloud-scan.service onecloud-printer.service)
+
+REPORT_DIR="${ROOT_REAL%/}/var/lib/onecloud-printer/reports"
+[[ ! -L "$REPORT_DIR" && $(readlink -m -- "$REPORT_DIR") == "$REPORT_DIR" ]] || die "unsafe report directory: $REPORT_DIR"
+mkdir -p -- "$REPORT_DIR"
 
 PREUNINSTALL_BACKUP=$(
     bash "$BACKUP_SCRIPT" --root "$ROOT_PREFIX" --label pre-uninstall \
@@ -38,8 +43,13 @@ log "pre-uninstall backup: $PREUNINSTALL_BACKUP"
 if [[ "$ROOT_PREFIX" != "/" || "$SKIP_SYSTEMD" == "1" ]]; then
     log "systemctl/udevadm skipped for non-live or OCP_SKIP_SYSTEMD=1 test environment"
 else
-    if command -v systemctl >/dev/null 2>&1; then
-        systemctl disable --now onecloud-diagnose.service onecloud-scan.service onecloud-printer.service 2>/dev/null || true
+    command -v systemctl >/dev/null 2>&1 || die "systemctl is required on the live target"
+    installed_units=()
+    for unit in "${project_units[@]}"; do
+        [[ ! -f "/etc/systemd/system/$unit" ]] || installed_units+=("$unit")
+    done
+    if ((${#installed_units[@]})); then
+        systemctl disable --now "${installed_units[@]}" || die "could not stop and disable project units; files retained"
     fi
 fi
 
@@ -69,15 +79,15 @@ case "$LIB_DIR" in
 esac
 
 if [[ "$ROOT_PREFIX" == "/" && "$SKIP_SYSTEMD" != "1" ]]; then
-    command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload || true
+    systemctl daemon-reload
     if command -v udevadm >/dev/null 2>&1; then
-        udevadm control --reload-rules || true
+        udevadm control --reload-rules
     fi
 fi
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-uninstall_report="$REPORT_DIR/uninstall-$stamp.txt"
-restore_report="$REPORT_DIR/restore-guidance-$stamp.txt"
+uninstall_report="$REPORT_DIR/uninstall-$stamp-$$.txt"
+restore_report="$REPORT_DIR/restore-guidance-$stamp-$$.txt"
 tmp_uninstall="$uninstall_report.tmp.$$"
 tmp_restore="$restore_report.tmp.$$"
 
@@ -95,17 +105,14 @@ tmp_restore="$restore_report.tmp.$$"
     printf 'report_type=RESTORE_GUIDANCE\n'
     printf 'created_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf 'backup=%s\n' "$PREUNINSTALL_BACKUP"
-    printf 'verify_command=%s\n' "bash restore.sh --root '$ROOT_PREFIX' --verify-only '$PREUNINSTALL_BACKUP'"
-    printf 'restore_command=%s\n' "bash restore.sh --root '$ROOT_PREFIX' '$PREUNINSTALL_BACKUP'"
-    printf 'note=%s\n' 'Restore validates the complete manifest before changing files.'
+    printf 'verify_command=bash %q --root %q --verify-only %q\n' "$RESTORE_SCRIPT" "$ROOT_REAL" "$PREUNINSTALL_BACKUP"
+    printf 'restore_command=bash %q --root %q %q\n' "$RESTORE_SCRIPT" "$ROOT_REAL" "$PREUNINSTALL_BACKUP"
+    printf 'note=%s\n' 'Restore replaces backed-up files individually. Manage systemd enablement and package state separately.'
 } > "$tmp_restore"
 
-for pair in "$tmp_uninstall:$uninstall_report" "$tmp_restore:$restore_report"; do
-    tmp=${pair%%:*}
-    final=${pair#*:}
-    sync -f "$tmp" >/dev/null 2>&1 || sync
-    mv -- "$tmp" "$final"
-done
+sync -f "$tmp_uninstall" "$tmp_restore" >/dev/null 2>&1 || sync
+mv -T -- "$tmp_uninstall" "$uninstall_report"
+mv -T -- "$tmp_restore" "$restore_report"
 sync -f "$REPORT_DIR" >/dev/null 2>&1 || sync
 
 log "uninstall report: $uninstall_report"

@@ -23,7 +23,7 @@ if [[ -d "$USB_ROOT" ]]; then
         if [[ "${vid,,}" == "$TARGET_VID" && "${pid,,}" == "$TARGET_PID" ]]; then
             emit_device "source=sysfs path=$(basename -- "$dir")"
         fi
-    done < <(find "$USB_ROOT" -maxdepth 2 -type f -name idVendor -print0 2>/dev/null)
+    done < <(find -L "$USB_ROOT" -maxdepth 2 -type f -name idVendor -print0 2>/dev/null)
 fi
 
 if (( ! found )) && [[ -n "$USB_SNAPSHOT" && -r "$USB_SNAPSHOT" ]]; then

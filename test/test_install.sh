@@ -107,7 +107,7 @@ backup_dir=$(OCP_BACKUP_ROOT="$BACKUP_ROOT" bash "$SERVICE_DIR/backup.sh" --root
 [[ -d "$backup_dir" ]] || fail "backup directory not created"
 [[ -f "$backup_dir/MANIFEST.sha256" ]] || fail "manifest not created"
 [[ -f "$backup_dir/COMPLETE" ]] || fail "completion marker not created"
-awk -F '\t' '$1 ~ /^[0-9a-f]{64}$/ && $2 ~ /^[0-9]+$/ && $3 == "files/etc/onecloud-printer/config" { found=1 } END { exit !found }' "$backup_dir/MANIFEST.sha256" || fail "relative path missing from manifest"
+awk -F '\t' 'length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && $2 ~ /^[0-9]+$/ && $3 == "files/etc/onecloud-printer/config" { found=1 } END { exit !found }' "$backup_dir/MANIFEST.sha256" || fail "relative path missing from manifest"
 bash "$SERVICE_DIR/backup.sh" --verify "$backup_dir" >/dev/null || fail "fresh backup failed verification"
 pass "backup manifest and verification"
 
@@ -134,6 +134,18 @@ OCP_BACKUP_ROOT="$BACKUP_ROOT" bash "$SERVICE_DIR/restore.sh" --root "$TMP_ROOT"
 grep -Fq 'changed config' "$TMP_ROOT/etc/onecloud-printer/config" || fail "restore content mismatch"
 pass "verified restore"
 
+timeout 5 bash "$SERVICE_DIR/backup.sh" --verify "$fresh_backup/" >/dev/null || fail 'backup verification rejected a trailing slash'
+mkdir -p "$TMP_ROOT/restore-conflict/etc/onecloud-printer/config"
+printf 'source before backup\n' > "$TMP_ROOT/etc/onecloud-printer/another-config"
+conflict_backup=$(OCP_BACKUP_ROOT="$BACKUP_ROOT" bash "$SERVICE_DIR/backup.sh" --root "$TMP_ROOT" --path etc/onecloud-printer)
+printf 'keep original target\n' > "$TMP_ROOT/restore-conflict/etc/onecloud-printer/another-config"
+if OCP_BACKUP_ROOT="$BACKUP_ROOT" bash "$SERVICE_DIR/restore.sh" --root "$TMP_ROOT/restore-conflict" "$conflict_backup" >/dev/null 2>&1; then
+    fail 'restore accepted a directory where a regular file was expected'
+fi
+assert_contains "$TMP_ROOT/restore-conflict/etc/onecloud-printer/another-config" 'keep original target'
+[[ -z $(find "$TMP_ROOT/restore-conflict/etc/onecloud-printer/config" -mindepth 1 -print -quit) ]] || fail 'restore moved a file inside the conflicting directory'
+pass 'restore preflights all file targets before replacing any file'
+
 # Manifest validation failure must never restore even one target byte.
 TMP_RESTORE="$TMP_ROOT/restore-failure"
 mkdir -p "$TMP_RESTORE/root/etc/onecloud-printer"
@@ -159,14 +171,23 @@ if bash "$SERVICE_DIR/restore.sh" --root "$TMP_LINK/root" "$link_backup" >/dev/n
     fail "symlink-escaping restore succeeded"
 fi
 [[ -z "$(find "$TMP_LINK/outside" -mindepth 1 -print -quit)" ]] || fail "restore escaped into symlink target"
-pass "restore refuses symlink escape"
+printf 'outside\n' > "$TMP_LINK/outside/onecloud-printer.conf"
+if OCP_BACKUP_ROOT="$TMP_LINK/backups" bash "$SERVICE_DIR/backup.sh" --root "$TMP_LINK/root" --path etc/onecloud-printer/onecloud-printer.conf >/dev/null 2>&1; then
+    fail 'backup followed a source parent symlink'
+fi
+pass "backup and restore refuse symlink escape"
 
 # Install/uninstall scope in a fake root.
-LIVE_ROOT="$TMP_ROOT/live"
+LIVE_ROOT="$TMP_ROOT/live root's"
 mkdir -p "$LIVE_ROOT/usr/bin" "$LIVE_ROOT/etc/systemd/system" "$LIVE_ROOT/var/lib/onecloud-printer"
 preserved_unit="$LIVE_ROOT/etc/systemd/system/cups.service"
 printf 'system cups unit\n' > "$preserved_unit"
-for service_config in cups/cupsd.conf sane.d/dll.conf avahi/avahi-daemon.conf; do
+network_scan_units=(airsane.service saned.socket)
+for unit in "${network_scan_units[@]}"; do
+    printf 'existing %s\n' "$unit" > "$LIVE_ROOT/etc/systemd/system/$unit"
+done
+preserved_configs=(cups/cupsd.conf sane.d/dll.conf sane.d/saned.conf avahi/avahi-daemon.conf avahi/services/site-scan.service)
+for service_config in "${preserved_configs[@]}"; do
     mkdir -p -- "$LIVE_ROOT/etc/${service_config%/*}"
     printf 'existing %s\n' "$service_config" > "$LIVE_ROOT/etc/$service_config"
 done
@@ -244,16 +265,42 @@ grep -Fq 'import differs from existing configuration' "$TMP_ROOT/custom-conflict
 grep -Fxq 'SOFTWARE_VERSION=custom-import' "$CUSTOM_ROOT/etc/onecloud-printer/onecloud-printer.conf"
 pass 'custom config is imported into the canonical path; conflicting re-import is rejected'
 
-OCP_ROOT="$LIVE_ROOT" OCP_BACKUP_ROOT="$LIVE_ROOT/var/lib/onecloud-printer/backup" OCP_CONFIG_FILE="$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" OCP_SKIP_SYSTEMD=1 \
+# The root alias must select the same target as it does during installation.
+env -u OCP_ROOT -u OCP_BACKUP_ROOT ONECLOUD_ROOT="$LIVE_ROOT" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/uninstall.sh" >/dev/null
 [[ ! -e "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "project unit remained"
 [[ -f "$preserved_unit" ]] || fail "uninstall removed pre-existing system unit"
 [[ -f "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" ]] || fail "uninstall removed preserved config"
 [[ -d "$LIVE_ROOT/var/lib/onecloud-printer/backup" ]] || fail "uninstall removed backup"
 grep -Fq 'system_packages_removed=NONE' "$LIVE_ROOT/var/lib/onecloud-printer/reports/"uninstall-*.txt || fail "uninstall report incorrect"
-for service_config in cups/cupsd.conf sane.d/dll.conf avahi/avahi-daemon.conf; do
+for service_config in "${preserved_configs[@]}"; do
     grep -Fxq "existing $service_config" "$LIVE_ROOT/etc/$service_config" || fail "original config changed: $service_config"
 done
-pass "uninstall scope and report; existing CUPS/SANE/Avahi configuration preserved"
+guidance=("$LIVE_ROOT/var/lib/onecloud-printer/reports/"restore-guidance-*.txt)
+verify_command=$(sed -n 's/^verify_command=//p' "${guidance[0]}")
+restore_command=$(sed -n 's/^restore_command=//p' "${guidance[0]}")
+(cd "$TMP_ROOT" && bash -c "$verify_command" && bash -c "$restore_command") >/dev/null
+cmp "$SERVICE_DIR/onecloud-scan.service" "$LIVE_ROOT/etc/systemd/system/onecloud-scan.service"
+assert_contains "$LIVE_ROOT/etc/onecloud-printer/onecloud-printer.conf" 'SOFTWARE_VERSION=installed-version'
+for unit in "${network_scan_units[@]}"; do
+    grep -Fxq "existing $unit" "$LIVE_ROOT/etc/systemd/system/$unit" || fail "external unit changed: $unit"
+done
+preuninstall=("$LIVE_ROOT/var/lib/onecloud-printer/backup/"*-pre-uninstall-*)
+assert_contains "${preuninstall[0]}/package-state.txt" 'package_manager=NOT_AVAILABLE'
+for path in "${network_scan_units[@]}" "${preserved_configs[@]}"; do
+    assert_not_contains "${preuninstall[0]}/MANIFEST.sha256" "$path"
+done
+pass 'install, uninstall and restore preserve external network scan configuration and units'
+
+mkdir -p "$TMP_ROOT/incomplete"
+cp -a -- "$PROJECT_ROOT/src" "$PROJECT_ROOT/config" "$SERVICE_DIR" "$TMP_ROOT/incomplete/"
+rm -- "$TMP_ROOT/incomplete/install/restore.sh"
+if OCP_ROOT="$TMP_ROOT/incomplete-target" OCP_SKIP_SYSTEMD=1 bash "$TMP_ROOT/incomplete/install/install.sh" > "$TMP_ROOT/incomplete.log" 2>&1; then
+    fail 'install accepted missing restore helper'
+fi
+assert_contains "$TMP_ROOT/incomplete.log" 'required project file missing:'
+assert_contains "$TMP_ROOT/incomplete.log" '/install/restore.sh'
+[[ ! -e "$TMP_ROOT/incomplete-target" ]] || fail 'install touched the target with a missing helper'
+pass 'install preflights the restore helper before touching the target'
 
 printf 'all install/lifecycle tests passed\n'

@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 027
 
-ROOT_PREFIX="${OCP_ROOT:-/}"
+ROOT_PREFIX="${OCP_ROOT:-${ONECLOUD_ROOT:-/}}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 BACKUP_DIR=""
 VERIFY_ONLY=0
@@ -12,9 +12,9 @@ usage() {
 Usage: restore.sh [--root PATH] --verify-only BACKUP_DIR
        restore.sh [--root PATH] BACKUP_DIR
 
-Validates MANIFEST.sha256 before any restore. A pre-restore backup is created
-when restoring. On verification failure the original backup is unchanged and
-an error report is written.
+Verifies the backup and checks all file targets before restoring. Creates a
+pre-restore backup of existing target files. Restore replaces files individually
+and leaves other paths, packages and service state in place.
 EOF
 }
 
@@ -52,24 +52,20 @@ done
 [[ -n "$BACKUP_DIR" ]] || { usage >&2; exit 2; }
 ROOT_PREFIX="${ROOT_PREFIX%/}"
 [[ -n "$ROOT_PREFIX" ]] || ROOT_PREFIX="/"
-root_path() {
-    local relative=${1#/}
-    if [[ "$ROOT_PREFIX" == "/" ]]; then printf '/%s\n' "$relative"; else printf '%s/%s\n' "$ROOT_PREFIX" "$relative"; fi
-}
-
 BACKUP_SCRIPT="$SCRIPT_DIR/backup.sh"
 [[ -f "$BACKUP_SCRIPT" ]] || die "backup.sh not found next to restore.sh"
+[[ ! -L "${BACKUP_DIR%/}" ]] || die "backup directory must not be a symlink"
 BACKUP_DIR=$(cd -- "$BACKUP_DIR" 2>/dev/null && pwd -P) || die "backup directory not found: $BACKUP_DIR"
-[[ ! -L "$BACKUP_DIR" ]] || die "backup directory must not be a symlink"
 ROOT_REAL=$(cd -- "$ROOT_PREFIX" 2>/dev/null && pwd -P) || die "target root not found: $ROOT_PREFIX"
-REPORT_DIR=$(root_path /var/lib/onecloud-printer/reports)
-mkdir -p "$REPORT_DIR"
+REPORT_DIR="${ROOT_REAL%/}/var/lib/onecloud-printer/reports"
+[[ ! -L "$REPORT_DIR" && $(readlink -m -- "$REPORT_DIR") == "$REPORT_DIR" ]] || die "unsafe report directory: $REPORT_DIR"
 
 write_error_report() {
     local reason=$1
     local stamp report tmp
+    mkdir -p -- "$REPORT_DIR"
     stamp=$(date -u +%Y%m%dT%H%M%SZ)
-    report="$REPORT_DIR/restore-error-$stamp.txt"
+    report="$REPORT_DIR/restore-error-$stamp-$$.txt"
     tmp="$report.tmp.$$"
     {
         printf 'report_type=RESTORE_ERROR\n'
@@ -105,37 +101,50 @@ mapfile -t restore_paths < <(
     die "manifest contains no restore paths"
 }
 
-# Protect changes made after the backup without touching the source backup.
-backup_args=(--root "$ROOT_PREFIX" --label pre-restore)
+refuse_target() {
+    write_error_report "$1"
+    die "$1"
+}
+
+# Check every target before backing up or replacing any file.
+backup_args=(--root "$ROOT_REAL" --label pre-restore)
 for relative in "${restore_paths[@]}"; do
+    target="${ROOT_REAL%/}/$relative"
+    if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
+        refuse_target "target is not a regular file: $relative"
+    fi
+    parent=${target%/*}
+    while [[ "${parent:-/}" != "$ROOT_REAL" ]]; do
+        if [[ -L "$parent" || ( -e "$parent" && ! -d "$parent" ) ]]; then
+            refuse_target "unsafe target parent: $relative"
+        fi
+        parent=${parent%/*}
+    done
     backup_args+=(--path "$relative")
 done
+mkdir -p -- "$REPORT_DIR"
 prerestore_backup=$(bash "$BACKUP_SCRIPT" "${backup_args[@]}")
 log "pre-restore backup: $prerestore_backup"
 
 restored=0
 for relative in "${restore_paths[@]}"; do
-    [[ "$relative" != /* && "/$relative/" != *"/../"* ]] || {
-        write_error_report "unsafe restore path: $relative"
-        die "unsafe restore path: $relative"
-    }
-    source="$BACKUP_DIR/files/$relative"
-    [[ -f "$source" && ! -L "$source" ]] || { write_error_report "unsafe backup member: $relative"; die "unsafe backup member: $relative"; }
-    target=$(root_path "$relative")
-    target_parent=$(dirname -- "$target")
+    target="${ROOT_REAL%/}/$relative"
+    target_parent=${target%/*}
+    target_parent=${target_parent:-/}
+    [[ $(readlink -m -- "$target_parent") == "$target_parent" ]] || die "unsafe target parent: $relative"
     mkdir -p -- "$target_parent"
-    target_parent_real=$(cd -- "$target_parent" 2>/dev/null && pwd -P) || { write_error_report "unsafe target parent: $relative"; die "unsafe target parent: $relative"; }
-    case "$target_parent_real/" in "$ROOT_REAL"/*) ;; *) write_error_report "target escapes root: $relative"; die "target escapes root: $relative" ;; esac
-    [[ ! -L "$target" ]] || { write_error_report "target is symlink: $relative"; die "target is symlink: $relative"; }
-    tmp=$(mktemp "$target_parent/.restore.XXXXXX")
-    cp -p -- "$source" "$tmp"
+    [[ ! -L "$target" ]] || die "target is symlink: $relative"
+    tmp=$(mktemp "${target_parent%/}/.restore.XXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    cp -p -- "$BACKUP_DIR/files/$relative" "$tmp"
     sync -f "$tmp" >/dev/null 2>&1 || sync
-    mv -- "$tmp" "$target"
+    mv -T -- "$tmp" "$target"
+    trap - EXIT
     restored=$((restored + 1))
 done
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-report="$REPORT_DIR/restore-$stamp.txt"
+report="$REPORT_DIR/restore-$stamp-$$.txt"
 tmp="$report.tmp.$$"
 {
     printf 'report_type=RESTORE\n'

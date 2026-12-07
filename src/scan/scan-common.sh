@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
-# Private helpers for scan-flat.sh and scan-adf.sh.
+# Private helpers for the scan tools.
 
-scan_timeout_in_range() {
-    # Strip leading zeroes before decimal arithmetic and cap the input length.
-    TIMEOUT=${TIMEOUT#"${TIMEOUT%%[!0]*}"}
-    [[ $TIMEOUT =~ ^[0-9]{1,3}$ ]] && (( TIMEOUT <= $1 ))
+scan_decimal_in_range() {
+    local value=$1 max=$2
+    value=${value#"${value%%[!0]*}"}
+    [[ $value =~ ^[1-9][0-9]*$ && ${#value} -le ${#max} ]] && (( value <= max )) || return 1
+    printf '%s\n' "$value"
+}
+
+scan_with_timeout() {
+    local seconds=$1
+    shift
+    timeout --kill-after=1s "${seconds}s" "$@"
 }
 
 scanimage_bounded() {
-    LC_ALL=C timeout --kill-after=1s "${TIMEOUT}s" scanimage -d "$DEVICE" "$@" </dev/null
+    LC_ALL=C scan_with_timeout "$TIMEOUT" scanimage -d "$DEVICE" "$@" </dev/null
 }
 
 scan_source_matches() {
     local options=$1 option=$2 desired=$3 check_current=${4:-0}
     local line current value found=0
     local -a values
-    local descriptor="^[[:space:]]*--${option}[[:space:]=]+([^[]+)\[([^][]+)\][[:space:]]*$"
+    # scanimage prints one separating space and may append an advanced marker.
+    local descriptor="^[[:blank:]]*--${option} ([^[]+) \[([^][]+)\]( \[advanced\])?[[:blank:]]*$"
     while IFS= read -r line; do
         [[ $line =~ $descriptor ]] || continue
         (( found == 0 )) || return 1
@@ -27,8 +35,6 @@ scan_source_matches() {
     done <<<"$options"
     (( found )) || return 1
     for value in "${values[@]}"; do
-        value=${value#"${value%%[![:space:]]*}"}
-        value=${value%"${value##*[![:space:]]}"}
         [[ $value != "$desired" ]] || return 0
     done
     return 1

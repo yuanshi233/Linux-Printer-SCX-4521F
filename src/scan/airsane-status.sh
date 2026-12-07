@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Read-only AirSane/eSCL/mDNS checks. Never scans.
 set -u
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || exit 1
+# shellcheck source=src/scan/scan-common.sh
+. "$SCRIPT_DIR/scan-common.sh"
 
 TIMEOUT=${AIRSANE_TIMEOUT:-5}
 HOST=${AIRSANE_HOST:-127.0.0.1}
@@ -13,15 +16,18 @@ esac
 case "$PORT" in
     ''|*[!0-9]*) printf 'STATUS=FAIL\nNOTE=AIRSANE_PORT must be numeric.\n'; exit 64 ;;
 esac
-if ((TIMEOUT < 1 || TIMEOUT > 60 || PORT < 1 || PORT > 65535)); then
+if ! TIMEOUT=$(scan_decimal_in_range "$TIMEOUT" 60) || ! PORT=$(scan_decimal_in_range "$PORT" 65535); then
     printf 'STATUS=FAIL\nNOTE=Invalid AIRSANE_TIMEOUT or AIRSANE_PORT.\n'
     exit 64
 fi
 
+have_timeout=0
+if command -v timeout >/dev/null 2>&1; then have_timeout=1; fi
+
 http_status=NOT_TESTED
 if command -v curl >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1; then
-        if timeout "$TIMEOUT" curl -fsS --max-time "$TIMEOUT" "http://${HOST}:${PORT}/" >/dev/null 2>&1; then
+    if (( have_timeout )); then
+        if scan_with_timeout "$TIMEOUT" curl -fsS --max-time "$TIMEOUT" "http://${HOST}:${PORT}/" >/dev/null 2>&1; then
             http_status=DETECTED
         else
             http_status=FAIL
@@ -34,12 +40,9 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 mdns_status=NOT_TESTED
-if command -v avahi-browse >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1; then
-        browse=$(timeout "$TIMEOUT" avahi-browse -rt _uscan._tcp 2>/dev/null) || browse=''
-    else
-        browse=$(avahi-browse -rt _uscan._tcp 2>/dev/null) || browse=''
-    fi
+if (( have_timeout )) && command -v avahi-browse >/dev/null 2>&1; then
+    browse=$(scan_with_timeout "$TIMEOUT" avahi-browse -rt _uscan._tcp 2>/dev/null) || browse=''
+
     if grep -Fqi -- "$SERVICE_NAME" <<<"$browse"; then
         mdns_status=DETECTED
     else
@@ -48,12 +51,9 @@ if command -v avahi-browse >/dev/null 2>&1; then
 fi
 
 sane_status=NOT_TESTED
-if command -v scanimage >/dev/null 2>&1; then
-    if command -v timeout >/dev/null 2>&1; then
-        sane_output=$(timeout "$TIMEOUT" scanimage -L 2>/dev/null) || sane_output=''
-    else
-        sane_output=$(scanimage -L 2>/dev/null) || sane_output=''
-    fi
+if (( have_timeout )) && command -v scanimage >/dev/null 2>&1; then
+    sane_output=$(scan_with_timeout "$TIMEOUT" scanimage -L 2>/dev/null) || sane_output=''
+
     grep -q '^device ' <<<"$sane_output" && sane_status=DETECTED
 fi
 

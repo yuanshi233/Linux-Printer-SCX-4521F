@@ -24,7 +24,8 @@ for script in src/scan/usb-detect.sh src/scan/sane-detect.sh src/scan/scan-flat.
 done
 pass 'shell syntax'
 
-mkdir -p "$TMP/usb/1-1" "$TMP/bin"
+mkdir -p "$TMP/usb" "$TMP/usb-target/1-1" "$TMP/bin"
+ln -s "$TMP/usb-target/1-1" "$TMP/usb/1-1"
 printf '04e8\n' > "$TMP/usb/1-1/idVendor"
 printf '3419\n' > "$TMP/usb/1-1/idProduct"
 printf 'none\n' > "$TMP/empty-usb"
@@ -133,7 +134,9 @@ printf '%s\n' "$*" >> "$SCANIMAGE_CALLS"
 [[ ${1:-} == -d && ${2:-} == test:device ]] || exit 9
 shift 2
 option=source
-[[ $SCANIMAGE_MODE != alternate ]] || option=scan-source
+case "$SCANIMAGE_MODE" in
+    alternate|advanced) option=scan-source ;;
+esac
 source=''
 query=0
 format=''
@@ -155,6 +158,8 @@ if (( query )); then
         case "$SCANIMAGE_MODE" in
             no-flatbed) printf '    --source ADF|Flatbed Plus [ADF]\n        Flatbed is mentioned here.\n' ;;
             no-adf) printf '    --source Flatbed|ADF Duplex [Flatbed]\n' ;;
+            padded-adf) printf '    --source Flatbed| ADF|ADF  [Flatbed]\n' ;;
+            advanced) printf '    --scan-source Flatbed|ADF [Flatbed] [advanced]\n' ;;
             inactive) printf '    --source Flatbed|ADF [inactive]\n' ;;
             discovery-timeout) exec sleep 15 ;;
             *) printf '    --%s Flatbed|ADF [Flatbed]\n' "$option" ;;
@@ -164,6 +169,7 @@ if (( query )); then
             rejected) exit 9 ;;
             reverted) printf '    --%s Flatbed|ADF [Flatbed]\n' "$option" ;;
             changed-option) printf '    --source Flatbed|ADF [Flatbed]\n    --scan-source Flatbed|ADF [ADF]\n' ;;
+            advanced) printf '    --scan-source Flatbed|ADF [%s] [advanced]\n' "$source" ;;
             probe-timeout) exec sleep 15 ;;
             *) printf '    --%s Flatbed|ADF [%s]\n' "$option" "$source" ;;
         esac
@@ -189,6 +195,10 @@ case "$source" in
             bad-second-page) cp "$SCANIMAGE_FIXTURES/short-idat.png" "${batch//%04d/0002}" ;;
             scan-error) exit 9 ;;
             scan-timeout) trap '' TERM; exec sleep 15 ;;
+            late-conflict)
+                mkdir -- "$SCANIMAGE_CONFLICT/page-0002.png"
+                cp "$SCANIMAGE_FIXTURES/valid.png" "${batch//%04d/0002}"
+                ;;
             *) cp "$SCANIMAGE_FIXTURES/valid.png" "${batch//%04d/0002}" ;;
         esac
         ;;
@@ -249,9 +259,30 @@ assert_contains "$SCANIMAGE_CALLS" '-d test:device --scan-source=ADF --format=pn
 for page in 0001 0002; do
     cmp "$TMP/valid.png" "$TMP/adf/page-$page.png" || fail "unexpected ADF page $page"
 done
-SCANIMAGE_MODE=one-page bash "$adf" --confirm --device test:device --output-dir "$TMP/adf-single" > "$TMP/adf-single.out"
+mkdir -m 0700 "$TMP/adf-single"
+SCANIMAGE_MODE=one-page bash "$adf" --confirm --device test:device --output-dir "$TMP/adf-single/." > "$TMP/adf-single.out"
 assert_contains "$TMP/adf-single.out" 'PAGE_COUNT=1'
-pass 'flatbed and ADF select and confirm the device-declared option before scanning'
+[[ $(stat -c %a "$TMP/adf-single") == 700 ]] || fail 'ADF changed existing output directory mode'
+SCANIMAGE_MODE=advanced bash "$adf" --confirm --device test:device --output-dir "$TMP/adf-advanced" > "$TMP/adf-advanced.out"
+assert_contains "$TMP/adf-advanced.out" 'SOURCE_OPTION=scan-source'
+pass 'flatbed and ADF select and confirm the exact device-declared option before scanning'
+
+: > "$SCANIMAGE_CALLS"
+SCANIMAGE_MODE=one-page expect_failure "$TMP/adf-existing.out" \
+    bash "$adf" --confirm --device test:device --output-dir "$TMP/adf/"
+assert_contains "$TMP/adf-existing.out" 'Output directory is not empty'
+assert_not_contains "$SCANIMAGE_CALLS" '--batch='
+for page in 0001 0002; do
+    cmp "$TMP/valid.png" "$TMP/adf/page-$page.png" || fail "existing ADF page $page changed"
+done
+pass 'ADF refuses to mix pages from different batches'
+
+mkdir "$TMP/adf-conflict"
+SCANIMAGE_MODE=late-conflict SCANIMAGE_CONFLICT="$TMP/adf-conflict" expect_failure "$TMP/adf-conflict.out" \
+    bash "$adf" --confirm --device test:device --output-dir "$TMP/adf-conflict"
+assert_contains "$TMP/adf-conflict.out" 'Validated ADF batch could not be stored'
+[[ -d $TMP/adf-conflict/page-0002.png && ! -e $TMP/adf-conflict/page-0001.png ]] || fail 'failed publication left a partial ADF batch'
+pass 'ADF publication leaves existing contents alone if the destination fills during acquisition'
 
 for mode in no-flatbed inactive; do
     : > "$SCANIMAGE_CALLS"
@@ -259,11 +290,11 @@ for mode in no-flatbed inactive; do
     assert_contains "$TMP/$mode.out" 'Cannot confirm Flatbed'
     [[ $(wc -l < "$SCANIMAGE_CALLS") == 1 ]] || fail "extra scanimage calls after $mode"
 done
-for mode in no-adf rejected reverted changed-option; do
+for mode in no-adf padded-adf rejected reverted changed-option; do
     : > "$SCANIMAGE_CALLS"
     SCANIMAGE_MODE=$mode expect_failure "$TMP/$mode.out" bash "$adf" --confirm --device test:device --output-dir "$TMP/refused-adf"
     case "$mode" in
-        no-adf) assert_contains "$TMP/$mode.out" 'Cannot confirm ADF' ;;
+        no-adf|padded-adf) assert_contains "$TMP/$mode.out" 'Cannot confirm ADF' ;;
         rejected) assert_contains "$TMP/$mode.out" 'rejected the requested ADF source' ;;
         *) assert_contains "$TMP/$mode.out" 'source confirmation changed' ;;
     esac
@@ -324,14 +355,33 @@ assert_contains "$TMP/pdf-missing.out" "STATUS=NOT_TESTED"
 test ! -e "$TMP/out.pdf" || fail 'pdf output created without pdfunite'
 cat > "$TMP/bin/pdfunite" <<'EOF'
 #!/usr/bin/env bash
-for last; do :; done
-printf 'fake merged pdf\n' > "$last"
+set -euo pipefail
+[[ $# == 4 && $1 == -- ]] || exit 9
+[[ ${2##*/} == a.pdf && ${3##*/} == -b.pdf && -f $2 && -f $3 ]] || exit 9
+printf 'fake merged pdf\n' > "$4"
+[[ ${PDFUNITE_FAIL:-0} == 0 ]] || exit 9
 EOF
 chmod +x "$TMP/bin/pdfunite"
-PATH="$TMP/bin:$PATH" bash "$ROOT/src/scan/pdf-merge.sh" "$TMP/out.pdf" "$TMP/a.pdf" "$TMP/b.pdf" > "$TMP/pdf.out"
-assert_contains "$TMP/pdf.out" "STATUS=PASS"
-assert_contains "$TMP/out.pdf" "fake merged pdf"
-pass 'PDF merge fallback and explicit inputs'
+pdf="$ROOT/src/scan/pdf-merge.sh"
+bash "$pdf" --help > "$TMP/pdf-help.out"
+assert_contains "$TMP/pdf-help.out" 'Usage: pdf-merge.sh'
+mv -- "$TMP/b.pdf" "$TMP/-b.pdf"
+(
+    cd "$TMP"
+    bash "$pdf" out.pdf a.pdf -b.pdf > "$TMP/pdf.out"
+)
+assert_contains "$TMP/pdf.out" 'STATUS=PASS'
+assert_contains "$TMP/out.pdf" 'fake merged pdf'
+printf 'original\n' > "$TMP/out.pdf"
+PDFUNITE_FAIL=1 expect_failure "$TMP/pdf-failed.out" bash "$pdf" "$TMP/out.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
+[[ $(cat "$TMP/out.pdf") == original ]] || fail 'failed PDF merge replaced existing output'
+mkdir "$TMP/pdf-directory"
+expect_failure "$TMP/pdf-directory.out" bash "$pdf" "$TMP/pdf-directory" "$TMP/a.pdf" "$TMP/-b.pdf"
+[[ -z $(find "$TMP/pdf-directory" -mindepth 1 -print) ]] || fail 'merge output was published inside the target directory'
+if compgen -G "$TMP/.onecloud-pdf.*" > /dev/null; then
+    fail 'PDF staging directory was left behind'
+fi
+pass 'PDF merge uses explicit input paths and publishes only complete merges'
 
 PATH="$TMP/bin:$PATH" AIRSANE_SERVICE_NAME=AirSane bash "$ROOT/src/scan/airsane-status.sh" > "$TMP/airsane.out" || true
 assert_contains "$TMP/airsane.out" "CLIENT_DISCOVERY=NOT_TESTED"
@@ -339,6 +389,48 @@ assert_contains "$TMP/airsane.out" "CLIENT_SCAN=NOT_TESTED"
 assert_contains "$TMP/airsane.out" "MOPRIA_SCAN_COMPATIBILITY=PENDING"
 assert_not_contains "$TMP/airsane.out" "CLIENT_SCAN=PASS"
 pass 'AirSane status does not imply scan success'
+
+sane="$ROOT/src/scan/sane-detect.sh"
+airsane="$ROOT/src/scan/airsane-status.sh"
+SANE_PROBE_TIMEOUT=008 USB_SYSFS_ROOT="$TMP/usb" USB_LSUSB_SNAPSHOT="$TMP/empty-usb" bash "$sane" > "$TMP/sane-padded.out"
+assert_contains "$TMP/sane-padded.out" 'USB_DETECTION=DETECTED'
+AIRSANE_TIMEOUT=008 AIRSANE_PORT=08090 bash "$airsane" > "$TMP/airsane-padded.out"
+assert_contains "$TMP/airsane-padded.out" 'AIRSANE_HTTP=DETECTED'
+SANE_PROBE_TIMEOUT=18446744073709551617 expect_failure "$TMP/sane-overflow.out" bash "$sane"
+AIRSANE_PORT=18446744073709551617 expect_failure "$TMP/airsane-overflow.out" bash "$airsane"
+pass 'probe durations and ports use bounded decimal validation'
+
+for cmd in find lsusb scanimage sane-find-scanner curl avahi-browse; do
+    ln -sf "$(command -v "$cmd")" "$TMP/no-timeout/$cmd"
+done
+probe_rc=0
+USB_SYSFS_ROOT="$TMP/usb" USB_LSUSB_SNAPSHOT="$TMP/empty-usb" PATH="$TMP/no-timeout" \
+    bash "$sane" > "$TMP/sane-no-timeout.out" || probe_rc=$?
+[[ $probe_rc == 2 ]] || fail "unbounded SANE probes returned $probe_rc"
+assert_contains "$TMP/sane-no-timeout.out" 'SANE_FIND_SCANNER=NOT_TESTED'
+assert_contains "$TMP/sane-no-timeout.out" 'SANE_ENUMERATION=NOT_TESTED'
+probe_rc=0
+PATH="$TMP/no-timeout" bash "$airsane" > "$TMP/airsane-no-timeout.out" || probe_rc=$?
+[[ $probe_rc == 2 ]] || fail "unbounded AirSane probes returned $probe_rc"
+assert_contains "$TMP/airsane-no-timeout.out" 'AIRSANE_HTTP=DETECTED'
+assert_contains "$TMP/airsane-no-timeout.out" 'MDNS_ESCL_ANNOUNCEMENT=NOT_TESTED'
+assert_contains "$TMP/airsane-no-timeout.out" 'LOCAL_SANE_ENUMERATION=NOT_TESTED'
+
+cat > "$TMP/bin/scanimage" <<'EOF'
+#!/usr/bin/env bash
+trap '' TERM
+exec sleep 15
+EOF
+probe_rc=0
+SANE_PROBE_TIMEOUT=1 USB_SYSFS_ROOT="$TMP/usb" USB_LSUSB_SNAPSHOT="$TMP/empty-usb" \
+    timeout --kill-after=1s 6s bash "$sane" > "$TMP/sane-hang.out" 2>&1 || probe_rc=$?
+[[ $probe_rc == 1 ]] || fail "SANE enumeration ignoring TERM returned $probe_rc"
+assert_contains "$TMP/sane-hang.out" 'SANE_ENUMERATION=FAIL'
+probe_rc=0
+AIRSANE_TIMEOUT=1 timeout --kill-after=1s 6s bash "$airsane" > "$TMP/airsane-hang.out" 2>&1 || probe_rc=$?
+[[ $probe_rc == 2 ]] || fail "AirSane enumeration ignoring TERM returned $probe_rc"
+assert_contains "$TMP/airsane-hang.out" 'LOCAL_SANE_ENUMERATION=NOT_TESTED'
+pass 'read-only probes skip unavailable timeouts and stop commands that ignore TERM'
 
 python3 - "$ROOT/config/avahi/onecloud-scan.service.xml" <<'PY' || fail 'Avahi scan XML'
 import sys

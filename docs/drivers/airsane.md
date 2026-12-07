@@ -1,6 +1,44 @@
 # AirSane network scan research
 
-Status: **research only; not installed, built, or scanned on OneCloud.**
+## OneCloud results on 2026-12-07
+
+AirSane v0.4.16 was built natively with CMake from the pinned upstream release. The binary was checked as ELF 32-bit ARM EABI5, hard-float. A bounded temporary systemd unit verified exposure and acquisition before deployment. The installed `airsaned.service` runs under `saned`, binds `eth0`, uses a client allowlist and has the web interface disabled.
+
+| Layer | Result |
+|---|---|
+| DNS-SD | Avahi resolved `_uscan._tcp` on eth0 IPv4. Windows independently received the PTR. |
+| eSCL capabilities | A Windows LAN client received HTTP 200 and XML advertising Platen, ADF, and PNG, JPEG and PDF output. |
+| eSCL image acquisition | The system Bookworm backend returned HTTP 503 at `NextDocument`. With the isolated backend, `ScanJobs` returned HTTP 201 and `NextDocument` returned HTTP 200. A Windows client saved and validated the 852 × 1156 grayscale PNG twice, including once after service installation. |
+| SANE network fallback | `saned` and the net backend enumerated the USB scanner through loopback in an isolated network namespace. Scan acquisition remains incomplete. |
+| Native clients | Native Windows scanning, Apple AirScan, Linux sane-airscan, and Android Mopria Scan remain `NOT_TESTED`. |
+
+## Deployed settings
+
+The independently installed runtime is in `/opt/onecloud-scan` and its configuration is in `/etc/airsane/onecloud`. `airsaned.service` uses `SANE_CONFIG_DIR` and `LD_LIBRARY_PATH` to select these files. The project installer and uninstaller leave this independently installed service alone. The [systemd reference](../../config/airsaned.service) records the enabled unit. Provide a nonempty allowlist in `access.conf` with one `allow <trusted-client-ip>` line per trusted client. Keep the file readable by `saned` and replace `eth0` if using a different LAN interface.
+
+For local checks with the isolated runtime, keep the shared scanner idle:
+
+```sh
+SANE_CONFIG_DIR=/etc/airsane/onecloud \
+LD_LIBRARY_PATH=/opt/onecloud-scan/lib:/opt/onecloud-scan/lib/sane \
+/opt/onecloud-scan/bin/scanimage -L
+```
+
+The first scanner is available through `http://<onecloud-lan-ip>:8090/eSCL`. Verify the access list before adding another client. A successful `_uscan._tcp` query or capability response is discovery evidence. A validated image from `NextDocument` is scan evidence. After a software reboot, the service and scanner-readiness probe recovered automatically and a Windows client saved another validated 852 × 1156 PNG. A full power-loss restart with the new scanner runtime and native client apps remain separate checks.
+
+## Build and recovery notes
+
+Use the [AirSane v0.4.16 source release](https://github.com/SimulPiscator/AirSane/releases/tag/v0.4.16) and Debian signed source indexes for `sane-backends 1.3.1-3`. On Bookworm armhf, the native AirSane build used CMake and the SANE, Avahi, JPEG and PNG development packages. The isolated scan runtime used libusb and the native Autotools toolchain. In the extracted Debian source tree, the validated core build was:
+
+```sh
+autoreconf -fi
+BACKENDS=xerox_mfp ./configure --prefix=/opt/onecloud-sane \
+  --disable-doc --disable-locking --without-snmp --without-v4l --without-gphoto2
+make -j2
+make install DESTDIR="$staging"
+```
+
+Copy the staged `lib` and `bin/scanimage` into the separate runtime location above, and place the AirSane binary in its `bin` directory. Keep the Bookworm system libraries in place. Store `xerox_mfp` in the runtime's `dll.conf` and use the scanner-specific `xerox_mfp.conf`. The OneCloud readiness service can select the same frontend with a systemd drop-in that sets `PATH`, `SANE_CONFIG_DIR`, and `LD_LIBRARY_PATH`. If removing the separate runtime, disable `airsaned.service` and remove that local readiness drop-in before removing the runtime files. Keep logs, reports and backups available for diagnosis.
 
 ## Position
 
@@ -21,11 +59,11 @@ Upstream references:
 
 | Layer | What AirSane/upstream claims | Local status |
 |---|---|---|
-| SANE frontend | Uses local SANE devices | NOT_TESTED on OneCloud |
-| AirScan/eSCL server | Serves AirScan/eSCL clients | NOT_TESTED |
-| mDNS publication | Advertises scanners via mDNS | NOT_TESTED |
+| SANE frontend | Uses local SANE devices | Local scanner enumerated. Image acquisition failed. |
+| AirScan/eSCL server | Serves AirScan/eSCL clients | Capabilities and job creation verified. Image acquisition failed. |
+| mDNS publication | Advertises scanners via mDNS | `_uscan._tcp` published over test LAN |
 | Apple clients | Image Capture/Preview should discover it | NOT_TESTED |
-| Windows eSCL | Windows 10/11 clients | NOT_TESTED |
+| Windows eSCL | Windows 10/11 clients | Direct HTTP tested. Native client `NOT_TESTED`. |
 | Android Mopria Scan | Upstream README says Mopria Scan detects AirSane since 1.4.10 | PENDING |
 | Linux sane-airscan | Can enumerate AirSane through the airscan backend | NOT_TESTED |
 

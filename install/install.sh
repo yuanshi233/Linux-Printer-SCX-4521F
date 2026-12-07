@@ -19,6 +19,7 @@ for required in \
     "$SCRIPT_DIR/99-onecloud-printer.rules" \
     "$SCRIPT_DIR/logrotate.conf" \
     "$SCRIPT_DIR/backup.sh" \
+    "$SCRIPT_DIR/restore.sh" \
     "$PROJECT_ROOT/src/service-printer.sh" \
     "$PROJECT_ROOT/src/service-scan.sh" \
     "$PROJECT_ROOT/src/diagnose.sh" \
@@ -42,6 +43,9 @@ for required in \
     [[ -f "$required" ]] || die "required project file missing: $required"
 done
 
+if [[ "$ROOT_PREFIX" == / && "$SKIP_SYSTEMD" != 1 ]]; then
+    command -v systemctl >/dev/null 2>&1 || die "systemctl is required on the live target"
+fi
 command -v python3 >/dev/null 2>&1 || die "Python 3 is required for secure configuration reads"
 CONFIG_FILE=$(root_path /etc/onecloud-printer/onecloud-printer.conf)
 read_trusted_config "$CONFIG_FILE" parents || die "unsafe configuration directory"
@@ -88,30 +92,30 @@ chmod 0750 "$CONFIG_DIR" "$LOG_DIR" "$STATE_DIR"
 chmod 0755 "$LIB_DIR"
 
 mkdir -p "$LIB_DIR/lib" "$LIB_DIR/print" "$LIB_DIR/scan" "$LIB_DIR/network"
-install -m 0755 "$PROJECT_ROOT/src/service-printer.sh" "$LIB_DIR/service-printer.sh"
-install -m 0755 "$PROJECT_ROOT/src/service-scan.sh" "$LIB_DIR/service-scan.sh"
-install -m 0644 "$PROJECT_ROOT/src/lib/common.sh" "$LIB_DIR/lib/common.sh"
-install -m 0755 "$PROJECT_ROOT/src/build-detect.sh" "$LIB_DIR/build-detect.sh"
+install -T -m 0755 "$PROJECT_ROOT/src/service-printer.sh" "$LIB_DIR/service-printer.sh"
+install -T -m 0755 "$PROJECT_ROOT/src/service-scan.sh" "$LIB_DIR/service-scan.sh"
+install -T -m 0644 "$PROJECT_ROOT/src/lib/common.sh" "$LIB_DIR/lib/common.sh"
+install -T -m 0755 "$PROJECT_ROOT/src/build-detect.sh" "$LIB_DIR/build-detect.sh"
 for tool in usb-detect.sh cups-status.sh cups-setup.sh print-test.sh; do
-    install -m 0755 "$PROJECT_ROOT/src/print/$tool" "$LIB_DIR/print/$tool"
+    install -T -m 0755 "$PROJECT_ROOT/src/print/$tool" "$LIB_DIR/print/$tool"
 done
-install -m 0644 "$PROJECT_ROOT/src/scan/scan-common.sh" "$LIB_DIR/scan/scan-common.sh"
+install -T -m 0644 "$PROJECT_ROOT/src/scan/scan-common.sh" "$LIB_DIR/scan/scan-common.sh"
 for tool in usb-detect.sh sane-detect.sh scan-flat.sh scan-adf.sh pdf-merge.sh airsane-status.sh; do
-    install -m 0755 "$PROJECT_ROOT/src/scan/$tool" "$LIB_DIR/scan/$tool"
+    install -T -m 0755 "$PROJECT_ROOT/src/scan/$tool" "$LIB_DIR/scan/$tool"
 done
 for tool in ipp-status.sh avahi-status.sh client-acceptance.sh; do
-    install -m 0755 "$PROJECT_ROOT/src/network/$tool" "$LIB_DIR/network/$tool"
+    install -T -m 0755 "$PROJECT_ROOT/src/network/$tool" "$LIB_DIR/network/$tool"
 done
-install -m 0755 "$SCRIPT_DIR/backup.sh" "$LIB_DIR/backup.sh"
-install -m 0755 "$SCRIPT_DIR/restore.sh" "$LIB_DIR/restore.sh"
+install -T -m 0755 "$SCRIPT_DIR/backup.sh" "$LIB_DIR/backup.sh"
+install -T -m 0755 "$SCRIPT_DIR/restore.sh" "$LIB_DIR/restore.sh"
 
-install -m 0755 "$PROJECT_ROOT/src/diagnose.sh" "$LIB_DIR/service-diagnose.sh"
+install -T -m 0755 "$PROJECT_ROOT/src/diagnose.sh" "$LIB_DIR/service-diagnose.sh"
 
-install -m 0644 "$SCRIPT_DIR/onecloud-printer.service" "$UNIT_DIR/onecloud-printer.service"
-install -m 0644 "$SCRIPT_DIR/onecloud-scan.service" "$UNIT_DIR/onecloud-scan.service"
-install -m 0644 "$SCRIPT_DIR/onecloud-diagnose.service" "$UNIT_DIR/onecloud-diagnose.service"
-install -m 0644 "$SCRIPT_DIR/99-onecloud-printer.rules" "$UDEV_DIR/99-onecloud-printer.rules"
-install -m 0644 "$SCRIPT_DIR/logrotate.conf" "$LOGROTATE_DIR/onecloud-printer"
+install -T -m 0644 "$SCRIPT_DIR/onecloud-printer.service" "$UNIT_DIR/onecloud-printer.service"
+install -T -m 0644 "$SCRIPT_DIR/onecloud-scan.service" "$UNIT_DIR/onecloud-scan.service"
+install -T -m 0644 "$SCRIPT_DIR/onecloud-diagnose.service" "$UNIT_DIR/onecloud-diagnose.service"
+install -T -m 0644 "$SCRIPT_DIR/99-onecloud-printer.rules" "$UDEV_DIR/99-onecloud-printer.rules"
+install -T -m 0644 "$SCRIPT_DIR/logrotate.conf" "$LOGROTATE_DIR/onecloud-printer"
 
 if [[ ! -e $CONFIG_FILE && ! -L $CONFIG_FILE ]]; then
     temporary_config=$(mktemp "$CONFIG_DIR/.config.XXXXXX")
@@ -132,7 +136,6 @@ fi
 if [[ "$ROOT_PREFIX" != "/" || "$SKIP_SYSTEMD" == "1" ]]; then
     log "systemctl/udevadm skipped for non-live or OCP_SKIP_SYSTEMD=1 test environment"
 else
-    command -v systemctl >/dev/null 2>&1 || die "systemctl is required on the live target"
     systemctl daemon-reload
     systemctl enable onecloud-printer.service onecloud-scan.service onecloud-diagnose.service
     if command -v udevadm >/dev/null 2>&1; then

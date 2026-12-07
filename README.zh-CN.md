@@ -65,10 +65,10 @@
 | Phase 1 | 项目基础架构 | 真机已部署。服务启动、配置及报告读写、udev 规则匹配已验证。已验证断电重启后的自动恢复，物理拔插待测 |
 | Phase 2 | 打印驱动（SpliX） | armhf 原生编译通过。真实 USB 队列使用 Debian 包，本地 USB 作业 #1 完成，用户现场确认出纸 |
 | Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，Android 和 iOS/macOS 待测 |
-| Phase 4 | 扫描驱动（SANE/xerox_mfp） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
-| Phase 5 | 网络扫描（AirSane/saned） | TOOLING IMPLEMENTED / HARDWARE NOT_TESTED |
-| Phase 6 | 真机自动化验收 | 未开始 |
-| Phase 7 | 正式交付 | 未开始 |
+| Phase 4 | 扫描驱动（SANE/xerox_mfp） | 隔离编译 Debian SANE 1.3.1-3 后平板 PNG 验证通过，ADF 待测 |
+| Phase 5 | 网络扫描（AirSane/saned） | AirSane 已部署，重启后 Windows 直连 eSCL 平板取图及 DNS-SD 验证通过。原生客户端及 ADF 待测 |
+| Phase 6 | 真机自动化验收 | 自动报告及跨启动保留已验证，中断恢复及断网检测已模拟验证 |
+| Phase 7 | 正式交付 | 部署及恢复工具已测试，ADF 和原生客户端验收待完成 |
 
 详细计划见 [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md)。
 
@@ -99,11 +99,11 @@
 | 打印框架 | CUPS | 已安装 `2.4.2-3+deb12u11`，已验证本地 USB 队列和网络 IPP |
 | 打印驱动 | SpliX | Debian armhf `2.0.0+svn315-7` 和精确 SCX-4521F PPD 用于实际队列。相同版本原生编译通过 |
 | 备选驱动 | foo2zjs | 未调查 |
-| 扫描框架 | SANE | 未安装 |
-| 扫描后端 | xerox_mfp（首选研究） | 未验证 |
+| 扫描框架 | SANE | 玩客云已安装 Bookworm 1.2.1-2 |
+| 扫描后端 | xerox_mfp（首选研究） | 隔离的 1.3.1-3 源码构建已验证平板取图 |
 | 备选后端 | Samsung 历史驱动 | 未调查 |
-| 网络扫描 | AirSane（优先研究） | 未编译 |
-| 备选网络扫描 | saned | 未验证 |
+| 网络扫描 | AirSane（优先研究） | v0.4.16 在 armhf 已部署，直连 eSCL 取图通过 |
+| 备选网络扫描 | saned | 已在隔离网络验证 saned 枚举 |
 | 服务发现 | Avahi/mDNS | 已安装 `0.8-10+deb12u1`，已验证 `eth0` IPv4 DNS-SD 和 `_universal` |
 
 ## 贡献
