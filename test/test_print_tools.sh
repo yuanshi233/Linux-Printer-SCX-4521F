@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 TMP=$(mktemp -d)
 trap 'rm -rf -- "$TMP"' EXIT
+export OCP_ROOT="$TMP/root"
 cat > "$TMP/safe.conf" <<EOF
 AUTO_PRINT_TEST=0
 EOF

@@ -10,6 +10,7 @@ export USB_SYSFS_ROOT="$TMP/empty-usb-root"
 mkdir -p "$USB_SYSFS_ROOT"
 export ONECLOUD_LOG_TO_FILE=0
 trap 'rm -rf -- "$TMP_ROOT"' EXIT
+export OCP_ROOT="$TMP/root"
 cat > "$TMP/safe.conf" <<EOF
 AUTO_SCAN_TEST=0
 AUTO_ADF_TEST=0

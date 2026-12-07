@@ -24,7 +24,14 @@ if validate_state BOGUS >/dev/null 2>&1; then
 fi
 pass 'seven diagnostic states validate'
 
-cat > "$TMP/test.conf" <<EOF
+export OCP_ROOT="$TMP/root"
+state="$OCP_ROOT/var/lib/onecloud-printer"
+logs="$OCP_ROOT/var/log/onecloud-printer"
+result=$(bash -e -c 'source "$0"; load_config; printf "%s\n" "$LOG_DIR" "$REPORT_DIR" "$STATUS_FILE" "$BACKUP_DIR"' "$ROOT/src/lib/common.sh")
+assert_eq "$result" "$(printf '%s\n' "$logs" "$state/reports" "$state/status.json" "$state/backup")"
+pass 'default paths resolve to the sandbox writable roots'
+
+cat > "$TMP/test.conf" <<'EOF'
 AUTO_PRINT_TEST=0
 AUTO_SCAN_TEST=0
 AUTO_ADF_TEST=0
@@ -32,10 +39,10 @@ USB_WAIT_TIMEOUT=180
 RETRY_MAX_ATTEMPTS=3
 RETRY_BASE_DELAY_SECONDS=2
 RETRY_MAX_DELAY_SECONDS=30
-LOG_DIR=$TMP/log
-REPORT_DIR=$TMP/reports
-STATUS_FILE=$TMP/status.json
-BACKUP_DIR=$TMP/backup
+LOG_DIR=/var/log/onecloud-printer/worker
+REPORT_DIR=/var/lib/onecloud-printer/site/reports
+STATUS_FILE=/var/lib/onecloud-printer/site/status.json
+BACKUP_DIR=/var/lib/onecloud-printer/site/backup
 SOFTWARE_VERSION=test-version
 EOF
 
@@ -44,21 +51,22 @@ assert_eq "$USB_WAIT_TIMEOUT" 180
 assert_eq "$AUTO_PRINT_TEST" 0
 assert_eq "$AUTO_SCAN_TEST" 0
 assert_eq "$AUTO_ADF_TEST" 0
-assert_eq "$REPORT_DIR" "$TMP/reports"
+assert_eq "$LOG_DIR" "$logs/worker"
+assert_eq "$REPORT_DIR" "$state/site/reports"
+assert_eq "$STATUS_FILE" "$state/site/status.json"
+assert_eq "$BACKUP_DIR" "$state/site/backup"
+pass 'all four settings allow descendants of their sandbox writable roots'
 
 # Strict parser: precedence, unknown/duplicate/illegal values, symlink and mode.
-cat > "$TMP/precedence.conf" <<EOF
+cat > "$TMP/precedence.conf" <<'EOF'
 AUTO_PRINT_TEST=0
 AUTO_SCAN_TEST=0
 AUTO_ADF_TEST=0
-LOG_DIR=$TMP/log-file
-REPORT_DIR=$TMP/reports-file
-STATUS_FILE=$TMP/status-file.json
-BACKUP_DIR=$TMP/backup-file
+LOG_DIR=/var/log/onecloud-printer/log-file
 EOF
 ONECLOUD_CONFIG="$TMP/precedence.conf" AUTO_PRINT_TEST=1 bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh"
-result=$(ONECLOUD_CONFIG="$TMP/precedence.conf" AUTO_PRINT_TEST=1 bash -c 'source "$0"; load_config; printf "%s|%s" "$AUTO_PRINT_TEST" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
-[[ $result == "1|$TMP/log-file" ]] || fail "precedence mismatch: $result"
+result=$(ONECLOUD_CONFIG="$TMP/precedence.conf" AUTO_PRINT_TEST=1 bash -e -c 'source "$0"; load_config; printf "%s|%s" "$AUTO_PRINT_TEST" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
+[[ $result == "1|$logs/log-file" ]] || fail "precedence mismatch: $result"
 pass 'config precedence is defaults < file < environment'
 
 cat > "$TMP/unknown.conf" <<EOF
@@ -110,8 +118,8 @@ else
 fi
 
 result=$(OCP_CONFIG_FILE="$TMP/precedence.conf" ONECLOUD_CONFIG="$TMP/unknown.conf" ONECLOUD_CONFIG_FILE="$TMP/duplicate.conf" \
-    bash -c 'source "$0"; load_config; printf "%s" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
-assert_eq "$result" "$TMP/log-file"
+    bash -e -c 'source "$0"; load_config; printf "%s" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
+assert_eq "$result" "$logs/log-file"
 pass 'OCP_CONFIG_FILE takes precedence over both legacy path variables'
 
 # Replace the pathname immediately after reading the opened file. The
@@ -146,13 +154,52 @@ assert_file_contains "$TMP/race-error" 'config changed during read'
 assert_file_contains "$TMP/race.conf" 'SOFTWARE_VERSION=replacement'
 pass 'configuration replacement during a pinned read is rejected'
 
-pass 'config defaults and file loading'
+# Test outside paths, prefix collisions, dot components, symlinks and file type.
+reject_writable_file_setting() {
+    printf '%s=%s\n' "$1" "$2" > "$TMP/bad-runtime-path.conf"
+    expect_rejected_config "$TMP/bad-runtime-path.conf"
+}
 
-export LOG_DIR="$TMP/env-log"
-ONECLOUD_CONFIG="$TMP/test.conf" ONECLOUD_LOG_TO_FILE=0 load_config
-assert_eq "$LOG_DIR" "$TMP/env-log"
-unset LOG_DIR
-pass 'environment overrides config file'
+for key in LOG_DIR REPORT_DIR STATUS_FILE BACKUP_DIR; do
+    reject_writable_file_setting "$key" /srv/onecloud/outside
+    reject_writable_file_setting "$key" /var/lib/onecloud-printer-other/outside
+    if env "${key}=$TMP/outside" OCP_CONFIG_FILE="$TMP/precedence.conf" \
+        bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then
+        fail "environment override escaped the sandbox: $key"
+    fi
+done
+reject_writable_file_setting LOG_DIR /var/lib/onecloud-printer/log
+reject_writable_file_setting LOG_DIR /var/log/onecloud-printer-other/log
+reject_writable_file_setting REPORT_DIR /var/log/onecloud-printer/reports
+reject_writable_file_setting REPORT_DIR /var/lib/onecloud-printer/a/../reports
+reject_writable_file_setting BACKUP_DIR /var/lib/onecloud-printer/./backup
+reject_writable_file_setting BACKUP_DIR /var/lib/onecloud-printer//backup
+pass 'file and environment settings reject paths outside their own roots and traversal'
+
+mkdir -p "$state/inside" "$logs" "$TMP/outside"
+ln -s "$TMP/outside" "$state/escape"
+ln -s inside "$state/inside-link"
+ln -s "$TMP/missing" "$logs/dangling"
+ln -s "$TMP/outside/status.json" "$state/status-link.json"
+reject_writable_file_setting REPORT_DIR /var/lib/onecloud-printer/escape/reports
+reject_writable_file_setting BACKUP_DIR /var/lib/onecloud-printer/inside-link
+reject_writable_file_setting LOG_DIR /var/log/onecloud-printer/dangling
+reject_writable_file_setting STATUS_FILE /var/lib/onecloud-printer/status-link.json
+reject_writable_file_setting STATUS_FILE /var/lib/onecloud-printer/inside
+chmod 0777 "$state/inside"
+reject_writable_file_setting REPORT_DIR /var/lib/onecloud-printer/inside/reports
+chmod 0755 "$state/inside"
+if REPORT_DIR="$state/escape/reports" OCP_CONFIG_FILE="$TMP/precedence.conf" \
+    bash -c 'source "$0"; load_config' "$ROOT/src/lib/common.sh" 2>/dev/null; then
+    fail 'symlink in effective environment path was accepted'
+fi
+[[ ! -e $TMP/outside/reports ]] || fail 'rejected path was modified'
+pass 'writable paths reject symlinks, unsafe parents and a directory used as status file'
+
+result=$(OCP_CONFIG_FILE="$TMP/test.conf" LOG_DIR="$logs/env-log" \
+    bash -e -c 'source "$0"; load_config; printf "%s" "$LOG_DIR"' "$ROOT/src/lib/common.sh")
+assert_eq "$result" "$logs/env-log"
+pass 'a valid environment path overrides the file path'
 
 printf 'boot-from-test\n' > "$TMP/boot_id"
 ONECLOUD_BOOT_ID_FILE="$TMP/boot_id" get_boot_id > "$TMP/boot.out"
@@ -161,7 +208,7 @@ pass 'boot_id helper'
 
 mkdir -p "$TMP/reports"
 STATUS_FILE="$TMP/status.json" write_status_json '{"status":"PASS"}'
-assert_file_contains "$STATUS_FILE" '"status":"PASS"'
+assert_file_contains "$TMP/status.json" '"status":"PASS"'
 leftover=$(find "$TMP" -name '.status.json.tmp.*' -print -quit)
 [[ -z $leftover ]] || fail 'status temp remains'
 pass 'atomic status write replaces target without temp residue'

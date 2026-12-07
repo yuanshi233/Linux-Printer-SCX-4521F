@@ -147,7 +147,7 @@ done
 
 NO_TIMEOUT="$TMP/no-timeout"
 mkdir -p "$NO_TIMEOUT"
-for cmd in bash dirname env grep; do
+for cmd in bash cat dirname env grep python3; do
     ln -s "$(command -v "$cmd")" "$NO_TIMEOUT/$cmd"
 done
 export PROBE_CALLS="$TMP/probe-calls"
