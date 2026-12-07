@@ -88,15 +88,16 @@ if [[ -z "$OUTPUT" ]]; then
     }
     OUTPUT="$AUTO_OUTPUT_DIR/scan.png"
 fi
-if [[ -L "$OUTPUT" || -d "$OUTPUT" ]]; then
-    printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=Refusing symlink or directory output target; no scan was started.\n'
+if [[ -L "$OUTPUT" || ( -e "$OUTPUT" && ! -f "$OUTPUT" ) ]]; then
+    printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=Refusing symlink or non-regular output target; no scan was started.\n'
     exit 64
 fi
-mkdir -p -- "$(dirname -- "$OUTPUT")" || {
+output_parent=$(dirname -- "$OUTPUT") && mkdir -p -- "$output_parent" || {
     printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=Cannot create the output directory; no scan was started.\n'
     exit 73
 }
-WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-flat-work.XXXXXX") || {
+# Keep publication a rename even when TMPDIR is on a different filesystem.
+WORK_DIR=$(mktemp -d -- "$output_parent/.onecloud-flat-work.XXXXXX") || {
     printf 'STATUS=FAIL\nFLATBED_STATUS=FAIL\nNOTE=Cannot create a private staging directory; no scan was started.\n'
     exit 73
 }

@@ -53,7 +53,7 @@ Implementation, syntax checks, offline tests and simulated installation have sep
 
 The default configuration path is `/etc/onecloud-printer/onecloud-printer.conf`. At install time and runtime, the first nonempty override wins in this order: `OCP_CONFIG_FILE`, `ONECLOUD_CONFIG`, `ONECLOUD_CONFIG_FILE`. The first is the primary override and the other two are legacy aliases.
 
-An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors.
+An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors. Persistent diagnostics use `flock` from util-linux to serialize report recovery and publication.
 
 ## Roadmap
 

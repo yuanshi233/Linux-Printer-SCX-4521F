@@ -85,16 +85,15 @@ if [[ ! "$CUPS_PROBE_TIMEOUT" =~ ^[0-9]+$ ]]; then
     printf 'Invalid probe timeout: %s\n' "$CUPS_PROBE_TIMEOUT" >&2
     exit 64
 fi
-port_number=$((10#$CUPS_PORT))
-timeout_seconds=$((10#$CUPS_PROBE_TIMEOUT))
-if ((port_number < 1 || port_number > 65535)); then
+if [[ ! "$CUPS_PORT" =~ ^0*([1-9][0-9]{0,4})$ ]] || ((BASH_REMATCH[1] > 65535)); then
     printf 'CUPS port out of range: %s\n' "$CUPS_PORT" >&2
     exit 64
 fi
-if ((timeout_seconds < 1 || timeout_seconds > 60)); then
+if [[ ! "$CUPS_PROBE_TIMEOUT" =~ ^0*([1-9][0-9]?)$ ]] || ((BASH_REMATCH[1] > 60)); then
     printf 'Probe timeout must be between 1 and 60 seconds\n' >&2
     exit 64
 fi
+timeout_seconds=${BASH_REMATCH[1]}
 if [[ -n "$CUPS_QUEUE" && ! "$CUPS_QUEUE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
     printf 'Invalid CUPS queue name: %s\n' "$CUPS_QUEUE" >&2
     exit 64
@@ -105,53 +104,34 @@ ipp_status=NOT_TESTED
 queue_status=NOT_TESTED
 endpoint="${CUPS_HOST}:${CUPS_PORT}"
 
-if [[ -n "${ONECLOUD_CUPS_PORT_PROBE:-}" ]]; then
-    if "$ONECLOUD_CUPS_PORT_PROBE" "$CUPS_HOST" "$CUPS_PORT" >/dev/null 2>&1; then
-        port_status=DETECTED
+if command -v timeout >/dev/null 2>&1; then
+    if [[ -n "${ONECLOUD_CUPS_PORT_PROBE:-}" ]]; then
+        port_probe=("$ONECLOUD_CUPS_PORT_PROBE")
     else
-        port_status=FAIL
+        port_probe=(bash -c 'exec 3<>"/dev/tcp/$1/$2"' _)
     fi
-elif command -v timeout >/dev/null 2>&1; then
-    if timeout "$timeout_seconds" bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ \
+    if timeout --kill-after=1s "$timeout_seconds" "${port_probe[@]}" \
         "$CUPS_HOST" "$CUPS_PORT" >/dev/null 2>&1; then
         port_status=DETECTED
     else
         port_status=FAIL
     fi
-fi
 
-if ! command -v lpstat >/dev/null 2>&1; then
-    ipp_status=NOT_TESTED
-    queue_status=NOT_TESTED
-else
-    if command -v timeout >/dev/null 2>&1; then
-        ipp_rc=0
-        ipp_output="$(timeout "$timeout_seconds" env LC_ALL=C lpstat -h "$endpoint" -r 2>&1)" || ipp_rc=$?
-    else
-        ipp_rc=0
-        ipp_output="$(env LC_ALL=C lpstat -h "$endpoint" -r 2>&1)" || ipp_rc=$?
-    fi
-    if ((ipp_rc == 0)) && [[ "$ipp_output" == *"scheduler is running"* ]]; then
-        ipp_status=DETECTED
-    else
-        ipp_status=FAIL
-    fi
-
-    if [[ -z "$CUPS_QUEUE" ]]; then
-        queue_status=NOT_TESTED
-    else
-        if command -v timeout >/dev/null 2>&1; then
-            timeout "$timeout_seconds" env LC_ALL=C lpstat -h "$endpoint" -p "$CUPS_QUEUE" \
-                >/dev/null 2>&1
-            queue_rc=$?
+    if command -v lpstat >/dev/null 2>&1; then
+        if ipp_output="$(LC_ALL=C timeout --kill-after=1s "$timeout_seconds" lpstat -h "$endpoint" -r 2>&1)" &&
+            [[ "$ipp_output" == *"scheduler is running"* ]]; then
+            ipp_status=DETECTED
         else
-            env LC_ALL=C lpstat -h "$endpoint" -p "$CUPS_QUEUE" >/dev/null 2>&1
-            queue_rc=$?
+            ipp_status=FAIL
         fi
-        if ((queue_rc == 0)); then
-            queue_status=DETECTED
-        else
-            queue_status=FAIL
+
+        if [[ -n "$CUPS_QUEUE" ]]; then
+            if LC_ALL=C timeout --kill-after=1s "$timeout_seconds" lpstat -h "$endpoint" -p "$CUPS_QUEUE" \
+                >/dev/null 2>&1; then
+                queue_status=DETECTED
+            else
+                queue_status=FAIL
+            fi
         fi
     fi
 fi

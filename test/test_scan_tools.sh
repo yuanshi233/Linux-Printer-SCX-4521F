@@ -189,17 +189,23 @@ case "$source" in
     ADF)
         [[ -n $batch && -z $output ]] || exit 9
         [[ $SCANIMAGE_MODE != no-pages ]] || exit 0
-        cp "$SCANIMAGE_FIXTURES/valid.png" "${batch//%04d/0001}"
+        # Interpret the batch template the same way as scanimage.
+        # shellcheck disable=SC2059
+        {
+            printf -v first_page "$batch" 1
+            printf -v second_page "$batch" 2
+        }
+        cp "$SCANIMAGE_FIXTURES/valid.png" "$first_page"
         case "$SCANIMAGE_MODE" in
             one-page) exit 0 ;;
-            bad-second-page) cp "$SCANIMAGE_FIXTURES/short-idat.png" "${batch//%04d/0002}" ;;
+            bad-second-page) cp "$SCANIMAGE_FIXTURES/short-idat.png" "$second_page" ;;
             scan-error) exit 9 ;;
             scan-timeout) trap '' TERM; exec sleep 15 ;;
             late-conflict)
                 mkdir -- "$SCANIMAGE_CONFLICT/page-0002.png"
-                cp "$SCANIMAGE_FIXTURES/valid.png" "${batch//%04d/0002}"
+                cp "$SCANIMAGE_FIXTURES/valid.png" "$second_page"
                 ;;
-            *) cp "$SCANIMAGE_FIXTURES/valid.png" "${batch//%04d/0002}" ;;
+            *) cp "$SCANIMAGE_FIXTURES/valid.png" "$second_page" ;;
         esac
         ;;
     *) exit 9 ;;
@@ -238,14 +244,15 @@ assert_contains "$TMP/no-timeout.out" 'timeout is required'
 pass 'both scans require an explicit device and a bounded timeout'
 
 : > "$SCANIMAGE_CALLS"
-SCAN_TIMEOUT=008 bash "$flat" --confirm --device test:device --output "$TMP/flat.png" > "$TMP/flat.out"
+flat_output="$TMP/flat-destination/flat.png"
+TMPDIR="$TMP" SCAN_TIMEOUT=008 bash "$flat" --confirm --device test:device --output "$flat_output" > "$TMP/flat.out"
 assert_contains "$TMP/flat.out" 'FLATBED_STATUS=PASS'
 assert_contains "$TMP/flat.out" 'ADF_STATUS=NOT_TESTED'
 assert_contains "$TMP/flat.out" 'SOURCE_OPTION=source'
 assert_contains "$SCANIMAGE_CALLS" '-d test:device --source=Flatbed --all-options'
-assert_contains "$SCANIMAGE_CALLS" '-d test:device --source=Flatbed --format=png --output-file='
+assert_contains "$SCANIMAGE_CALLS" "-d test:device --source=Flatbed --format=png --output-file=${flat_output%/*}/.onecloud-flat-work."
 [[ $(wc -l < "$SCANIMAGE_CALLS") == 3 ]] || fail 'flatbed did not discover, confirm, and scan exactly once'
-cmp "$TMP/valid.png" "$TMP/flat.png" || fail 'unexpected flatbed output'
+cmp "$TMP/valid.png" "$flat_output" || fail 'unexpected flatbed output'
 
 : > "$SCANIMAGE_CALLS"
 SCANIMAGE_MODE=alternate bash "$adf" --confirm --device test:device --output-dir "$TMP/adf" > "$TMP/adf.out"
@@ -283,6 +290,18 @@ SCANIMAGE_MODE=late-conflict SCANIMAGE_CONFLICT="$TMP/adf-conflict" expect_failu
 assert_contains "$TMP/adf-conflict.out" 'Validated ADF batch could not be stored'
 [[ -d $TMP/adf-conflict/page-0002.png && ! -e $TMP/adf-conflict/page-0001.png ]] || fail 'failed publication left a partial ADF batch'
 pass 'ADF publication leaves existing contents alone if the destination fills during acquisition'
+
+mkdir "$TMP/adf-target"
+ln -s "$TMP/adf-target" "$TMP/adf-link"
+: > "$SCANIMAGE_CALLS"
+expect_failure "$TMP/adf-link.out" bash "$adf" --confirm --device test:device --output-dir "$TMP/adf-link//././"
+assert_contains "$TMP/adf-link.out" 'Refusing symlink'
+assert_not_contains "$SCANIMAGE_CALLS" '--batch='
+[[ -L $TMP/adf-link && -z $(find "$TMP/adf-target" -mindepth 1 -print) ]] || fail 'ADF wrote through a symlink output'
+SCANIMAGE_MODE=one-page bash "$adf" --confirm --device test:device --output-dir "$TMP/100%% complete/pages" > "$TMP/adf-percent.out"
+assert_contains "$TMP/adf-percent.out" 'PAGE_COUNT=1'
+cmp "$TMP/valid.png" "$TMP/100%% complete/pages/page-0001.png" || fail 'ADF lost a page in a directory containing percent signs'
+pass 'ADF handles literal percent signs and rejects symlink output with trailing dots'
 
 for mode in no-flatbed inactive; do
     : > "$SCANIMAGE_CALLS"
@@ -342,7 +361,10 @@ if PATH="$TMP/bin:$PATH" SCANIMAGE_CALLS="$TMP/scanimage-calls" ONECLOUD_CONFIG=
 fi
 assert_contains "$TMP/link.out" "STATUS=FAIL"
 assert_contains "$TMP/sentinel" "sentinel"
-pass 'flatbed refuses symlink output'
+mkfifo "$TMP/pipe.png"
+expect_failure "$TMP/flat-pipe.out" bash "$flat" --confirm --device test:device --output "$TMP/pipe.png"
+[[ -p $TMP/pipe.png ]] || fail 'flatbed replaced a FIFO'
+pass 'flatbed refuses symlink and non-regular file output'
 
 printf 'not a pdf\n' > "$TMP/a.pdf"
 printf 'not a pdf\n' > "$TMP/b.pdf"
@@ -358,8 +380,9 @@ cat > "$TMP/bin/pdfunite" <<'EOF'
 set -euo pipefail
 [[ $# == 4 && $1 == -- ]] || exit 9
 [[ ${2##*/} == a.pdf && ${3##*/} == -b.pdf && -f $2 && -f $3 ]] || exit 9
-printf 'fake merged pdf\n' > "$4"
+printf '%%PDF-1.4\nfake merged pdf\n' > "$4"
 [[ ${PDFUNITE_FAIL:-0} == 0 ]] || exit 9
+[[ ${PDFUNITE_TRUNCATE:-0} == 1 ]] || printf 'startxref\n0\n%%%%EOF\r\n' >> "$4"
 EOF
 chmod +x "$TMP/bin/pdfunite"
 pdf="$ROOT/src/scan/pdf-merge.sh"
@@ -375,6 +398,17 @@ assert_contains "$TMP/out.pdf" 'fake merged pdf'
 printf 'original\n' > "$TMP/out.pdf"
 PDFUNITE_FAIL=1 expect_failure "$TMP/pdf-failed.out" bash "$pdf" "$TMP/out.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
 [[ $(cat "$TMP/out.pdf") == original ]] || fail 'failed PDF merge replaced existing output'
+PDFUNITE_TRUNCATE=1 expect_failure "$TMP/pdf-truncated.out" bash "$pdf" "$TMP/out.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
+assert_contains "$TMP/pdf-truncated.out" 'Merged PDF is missing its end marker'
+[[ $(cat "$TMP/out.pdf") == original ]] || fail 'truncated PDF merge replaced existing output'
+mkdir "$TMP/pdf-alias"
+ln -s "$TMP/a.pdf" "$TMP/pdf-alias/a.pdf"
+expect_failure "$TMP/pdf-input-alias.out" bash "$pdf" "$TMP/a.pdf" "$TMP/pdf-alias/a.pdf" "$TMP/-b.pdf"
+assert_contains "$TMP/pdf-input-alias.out" 'Output aliases an input PDF'
+[[ $(cat "$TMP/a.pdf") == 'not a pdf' ]] || fail 'PDF merge overwrote an aliased input'
+mkfifo "$TMP/pipe.pdf"
+expect_failure "$TMP/pdf-pipe.out" bash "$pdf" "$TMP/pipe.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
+[[ -p $TMP/pipe.pdf ]] || fail 'PDF merge replaced a FIFO'
 mkdir "$TMP/pdf-directory"
 expect_failure "$TMP/pdf-directory.out" bash "$pdf" "$TMP/pdf-directory" "$TMP/a.pdf" "$TMP/-b.pdf"
 [[ -z $(find "$TMP/pdf-directory" -mindepth 1 -print) ]] || fail 'merge output was published inside the target directory'

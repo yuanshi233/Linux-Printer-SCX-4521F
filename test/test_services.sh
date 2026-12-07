@@ -18,7 +18,7 @@ printf '04e8\n' > "$usb_device/idVendor"
 printf '3419\n' > "$usb_device/idProduct"
 
 # Give the installed scripts core tools and simulated probes only.
-for cmd in awk bash basename cat chmod cp cut date df dirname grep head install ln mkdir mktemp mv paste python3 readlink rm sha256sum sh sleep sort stat sync timeout tr uname wc; do
+for cmd in awk bash basename cat chmod cp cut date df dirname flock grep head install ln mkdir mktemp mv paste python3 readlink rm rmdir sha256sum sh sleep sort stat sync timeout tr uname wc; do
     ln -s "$(command -v "$cmd")" "$TMP/bin/$cmd"
 done
 cat > "$TMP/bin/probe" <<'EOF'
@@ -36,7 +36,7 @@ case "${0##*/}:$#:$*" in
     'systemctl:2:is-active cups'|'systemctl:2:is-active saned')
         printf 'active\n'
         exit 0 ;;
-    'systemctl:2:is-active avahi-daemon')
+    'systemctl:2:is-active avahi-daemon'|'systemctl:2:is-active airsaned'|'systemctl:2:is-active saned.socket')
         printf 'inactive\n'
         exit 3 ;;
     'scanimage:1:-L')

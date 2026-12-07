@@ -71,28 +71,17 @@ if [[ ! "$BROWSE_TIMEOUT" =~ ^[0-9]+$ ]]; then
     printf 'Invalid browse timeout: %s\n' "$BROWSE_TIMEOUT" >&2
     exit 64
 fi
-timeout_seconds=$((10#$BROWSE_TIMEOUT))
-if ((timeout_seconds < 1 || timeout_seconds > 60)); then
+if [[ ! "$BROWSE_TIMEOUT" =~ ^0*([1-9][0-9]?)$ ]] || ((BASH_REMATCH[1] > 60)); then
     printf 'Browse timeout must be between 1 and 60 seconds\n' >&2
     exit 64
 fi
+timeout_seconds=${BASH_REMATCH[1]}
 
 publication_status=NOT_TESTED
 
-if ! command -v avahi-browse >/dev/null 2>&1; then
-    publication_status=NOT_TESTED
-elif command -v timeout >/dev/null 2>&1; then
-    browse_rc=0
-    browse_output="$(timeout "$timeout_seconds" avahi-browse -rt "$SERVICE_TYPE" 2>/dev/null)" || browse_rc=$?
-    if ((browse_rc == 0)) && grep -Fq -- "$SERVICE_NAME" <<<"$browse_output"; then
-        publication_status=DETECTED
-    else
-        publication_status=FAIL
-    fi
-else
-    browse_rc=0
-    browse_output="$(avahi-browse -rt "$SERVICE_TYPE" 2>/dev/null)" || browse_rc=$?
-    if ((browse_rc == 0)) && grep -Fq -- "$SERVICE_NAME" <<<"$browse_output"; then
+if command -v timeout >/dev/null 2>&1 && command -v avahi-browse >/dev/null 2>&1; then
+    if browse_output="$(timeout --kill-after=1s "$timeout_seconds" avahi-browse -rt "$SERVICE_TYPE" 2>/dev/null)" &&
+        grep -Fq -- "$SERVICE_NAME" <<<"$browse_output"; then
         publication_status=DETECTED
     else
         publication_status=FAIL

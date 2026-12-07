@@ -201,8 +201,8 @@ Each detection item records its state independently; states are NOT merged.
 - Backup contents: pre-deployment config files, dpkg package state snapshot, backup timestamp, SHA-256 manifest
 - SHA-256 manifest records at minimum: file relative path, file size, SHA-256 value
 - Manifest is verified before restore; on checksum failure: stop automatic restore, preserve original backup, generate error report
-- Uninstall performs one full backup before removing anything
-- Only stops/removes services and files created by this project; does NOT uninstall system-level CUPS, SANE, or Avahi
+- Uninstall backs up the project configuration and managed files before removal
+- Setup and removal use the same project file inventory. Removal preserves other local files and the system CUPS, SANE, and Avahi packages.
 - Unique backup is never placed in a project install directory that would be deleted during uninstall
 - Uninstall outputs an uninstall report and a restore report
 

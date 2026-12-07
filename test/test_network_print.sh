@@ -20,6 +20,16 @@ assert_not_contains() {
     fi
 }
 
+expect_exit() {
+    local expected=$1 output=$2 rc=0
+    shift 2
+    "$@" > "$output" 2>&1 || rc=$?
+    if [[ "$rc" -ne "$expected" ]]; then
+        cat "$output" >&2
+        fail "expected exit $expected, got $rc for $*"
+    fi
+}
+
 for script in \
     src/network/ipp-status.sh \
     src/network/avahi-status.sh \
@@ -64,6 +74,7 @@ FAKE="$TMP/bin"
 mkdir -p "$FAKE"
 cat > "$FAKE/lpstat" <<'EOF'
 #!/usr/bin/env bash
+[[ ${LPSTAT_FAIL:-0} == 0 ]] || exit 1
 if [[ "${1:-}" == "-h" && "${3:-}" == "-r" ]]; then
     printf 'scheduler is running\n'
     exit 0
@@ -78,11 +89,6 @@ cat > "$FAKE/port-probe" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
-cat > "$FAKE/timeout" <<'EOF'
-#!/usr/bin/env bash
-shift
-exec "$@"
-EOF
 cat > "$FAKE/avahi-browse" <<'EOF'
 #!/usr/bin/env bash
 printf '=;eth0;IPv4;OneCloud Printer;_ipp._tcp;local\n'
@@ -94,52 +100,101 @@ exit 99
 EOF
 chmod +x "$FAKE"/*
 
-cat > "$FAKE/lpstat-fail" <<'EOF'
-#!/usr/bin/env bash
-exit 1
-EOF
-chmod +x "$FAKE/lpstat-fail"
+export PATH="$FAKE:$PATH"
+export OCP_ROOT="$TMP/root" OCP_CONFIG_FILE='' ONECLOUD_CONFIG='' ONECLOUD_CONFIG_FILE=''
+export CUPS_HOST=127.0.0.1 CUPS_PORT=631 CUPS_QUEUE=Office CUPS_PROBE_TIMEOUT=2
+export ONECLOUD_CUPS_PORT_PROBE="$FAKE/port-probe"
+export AVAHI_SERVICE_NAME='OneCloud Printer' AVAHI_SERVICE_TYPE=_ipp._tcp AVAHI_BROWSE_TIMEOUT=3
 
-PATH="$FAKE:$PATH" \
-ONECLOUD_CUPS_PORT_PROBE="$FAKE/port-probe" \
-CUPS_QUEUE=Office \
-bash "$ROOT/src/network/ipp-status.sh" > "$TMP/ipp.out"
+ipp="$ROOT/src/network/ipp-status.sh"
+avahi="$ROOT/src/network/avahi-status.sh"
+padded_port=00000000000000000000000065535
+padded_timeout=00000000000000000000000060
+bash -e "$ipp" --port "$padded_port" --timeout "$padded_timeout" > "$TMP/ipp.out"
+assert_contains "$TMP/ipp.out" "CUPS_PORT=$padded_port"
 assert_contains "$TMP/ipp.out" 'CUPS_PORT_STATUS=DETECTED'
 assert_contains "$TMP/ipp.out" 'IPP_REACHABILITY=DETECTED'
 assert_contains "$TMP/ipp.out" 'QUEUE_EXISTS=DETECTED'
 assert_contains "$TMP/ipp.out" 'CLIENT_PRINT=NOT_TESTED'
 assert_not_contains "$TMP/ipp.out" 'CLIENT_PRINT=PASS'
 
-temp_lpstat="$FAKE/lpstat"
-cp "$temp_lpstat" "$FAKE/lpstat-ok"
-cp "$FAKE/lpstat-fail" "$temp_lpstat"
-set +e
-PATH="$FAKE:$PATH" \
-ONECLOUD_CUPS_PORT_PROBE="$FAKE/port-probe" \
-CUPS_QUEUE=Office \
-bash "$ROOT/src/network/ipp-status.sh" > "$TMP/ipp-fail.out"
-ipp_fail_rc=$?
-set -e
-cp "$FAKE/lpstat-ok" "$temp_lpstat"
-[[ "$ipp_fail_rc" -eq 1 ]] || fail 'IPP failure did not exit 1'
+expect_exit 1 "$TMP/queue-fail.out" bash -e "$ipp" --queue Missing
+assert_contains "$TMP/queue-fail.out" 'IPP_REACHABILITY=DETECTED'
+assert_contains "$TMP/queue-fail.out" 'QUEUE_EXISTS=FAIL'
+assert_contains "$TMP/queue-fail.out" 'CLIENT_PRINT=NOT_TESTED'
+LPSTAT_FAIL=1 expect_exit 1 "$TMP/ipp-fail.out" bash -e "$ipp"
 assert_contains "$TMP/ipp-fail.out" 'IPP_REACHABILITY=FAIL'
+assert_contains "$TMP/ipp-fail.out" 'QUEUE_EXISTS=FAIL'
 assert_contains "$TMP/ipp-fail.out" 'CLIENT_PRINT=NOT_TESTED'
 
-PATH="$FAKE:$PATH" \
-AVAHI_SERVICE_NAME='OneCloud Printer' \
-bash "$ROOT/src/network/avahi-status.sh" > "$TMP/avahi.out"
+bash -e "$avahi" --timeout "$padded_timeout" > "$TMP/avahi.out"
 assert_contains "$TMP/avahi.out" 'SERVICE_PUBLICATION=DETECTED'
 assert_contains "$TMP/avahi.out" 'CLIENT_DISCOVERY=NOT_TESTED'
 assert_contains "$TMP/avahi.out" 'CLIENT_PRINT=NOT_TESTED'
 
-PATH="$FAKE:$PATH" bash "$ROOT/src/network/client-acceptance.sh" > "$TMP/client.out"
+# This decimal wraps to 1 in Bash arithmetic on a 64-bit system.
+overflow=18446744073709551617
+for port in 0 65536 "$overflow"; do
+    expect_exit 64 "$TMP/bad-port.out" bash -e "$ipp" --port "$port"
+    assert_contains "$TMP/bad-port.out" 'CUPS port out of range'
+done
+for seconds in 0 61 "$overflow"; do
+    expect_exit 64 "$TMP/bad-ipp-timeout.out" bash -e "$ipp" --timeout "$seconds"
+    assert_contains "$TMP/bad-ipp-timeout.out" 'Probe timeout must be between 1 and 60 seconds'
+    expect_exit 64 "$TMP/bad-avahi-timeout.out" bash -e "$avahi" --timeout "$seconds"
+    assert_contains "$TMP/bad-avahi-timeout.out" 'Browse timeout must be between 1 and 60 seconds'
+done
+
+NO_TIMEOUT="$TMP/no-timeout"
+mkdir -p "$NO_TIMEOUT"
+for cmd in bash dirname env grep; do
+    ln -s "$(command -v "$cmd")" "$NO_TIMEOUT/$cmd"
+done
+export PROBE_CALLS="$TMP/probe-calls"
+cat > "$NO_TIMEOUT/port-probe" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "${0##*/}" >> "$PROBE_CALLS"
+exit 1
+EOF
+chmod +x "$NO_TIMEOUT/port-probe"
+for probe in lpstat avahi-browse; do
+    ln -s port-probe "$NO_TIMEOUT/$probe"
+done
+PATH="$NO_TIMEOUT" ONECLOUD_CUPS_PORT_PROBE="$NO_TIMEOUT/port-probe" \
+    expect_exit 2 "$TMP/ipp-no-timeout.out" bash -e "$ipp"
+assert_contains "$TMP/ipp-no-timeout.out" 'CUPS_PORT_STATUS=NOT_TESTED'
+assert_contains "$TMP/ipp-no-timeout.out" 'IPP_REACHABILITY=NOT_TESTED'
+assert_contains "$TMP/ipp-no-timeout.out" 'QUEUE_EXISTS=NOT_TESTED'
+PATH="$NO_TIMEOUT" expect_exit 2 "$TMP/avahi-no-timeout.out" bash -e "$avahi"
+assert_contains "$TMP/avahi-no-timeout.out" 'SERVICE_PUBLICATION=NOT_TESTED'
+[[ ! -e "$PROBE_CALLS" ]] || fail 'probe invoked without timeout'
+
+cat > "$TMP/hanging-probe" <<'EOF'
+#!/usr/bin/env bash
+trap '' TERM
+exec sleep 30
+EOF
+for probe in port-probe lpstat avahi-browse; do
+    cp "$TMP/hanging-probe" "$FAKE/$probe"
+done
+expect_exit 1 "$TMP/ipp-hang.out" timeout --kill-after=1s 10s bash -e "$ipp" --timeout 1
+assert_contains "$TMP/ipp-hang.out" 'CUPS_PORT_STATUS=FAIL'
+assert_contains "$TMP/ipp-hang.out" 'IPP_REACHABILITY=FAIL'
+assert_contains "$TMP/ipp-hang.out" 'QUEUE_EXISTS=FAIL'
+assert_contains "$TMP/ipp-hang.out" 'CLIENT_PRINT=NOT_TESTED'
+expect_exit 1 "$TMP/avahi-hang.out" timeout --kill-after=1s 5s bash -e "$avahi" --timeout 1
+assert_contains "$TMP/avahi-hang.out" 'SERVICE_PUBLICATION=FAIL'
+assert_contains "$TMP/avahi-hang.out" 'CLIENT_DISCOVERY=NOT_TESTED'
+assert_contains "$TMP/avahi-hang.out" 'CLIENT_PRINT=NOT_TESTED'
+
+bash "$ROOT/src/network/client-acceptance.sh" > "$TMP/client.out"
 assert_contains "$TMP/client.out" 'WINDOWS_PRINT'
 assert_contains "$TMP/client.out" 'ANDROID_MOPRIA_PRINT'
 assert_contains "$TMP/client.out" 'IOS_MACOS_AIRPRINT_PRINT'
 assert_contains "$TMP/client.out" 'LINUX_PRINT'
 [[ ! -e "$TMP/lp-called" ]] || fail 'client-acceptance.sh invoked lp'
 
-if PATH="$FAKE:$PATH" bash "$ROOT/src/network/client-acceptance.sh" --execute-print \
+if bash "$ROOT/src/network/client-acceptance.sh" --execute-print \
     > "$TMP/refuse.out" 2>&1; then
     fail 'client-acceptance.sh did not refuse execute mode'
 fi
