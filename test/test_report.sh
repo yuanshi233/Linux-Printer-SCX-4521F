@@ -9,13 +9,14 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok - %s\n' "$*"; }
 assert_file_contains() { grep -Fq -- "$2" "$1" || fail "missing [$2] in $1"; }
 
-mkdir -p "$TMP/bin" "$TMP/log" "$TMP/reports" "$TMP/backup" "$TMP/usb-empty" "$TMP/usb" "$TMP/usb-device"
+state="$TMP/root/var/lib/onecloud-printer"
+mkdir -p "$TMP/bin" "$TMP/usb-empty" "$TMP/usb" "$TMP/usb-device"
 printf '04e8\n' > "$TMP/usb-device/idVendor"
 printf '3419\n' > "$TMP/usb-device/idProduct"
 ln -s ../usb-device "$TMP/usb/1-1"
 export OCP_USB_SYSFS_ROOT="$TMP/usb-empty"
 printf 'test-boot-id\n' > "$TMP/boot_id"
-cat > "$TMP/config" <<EOF
+cat > "$TMP/config" <<'EOF'
 AUTO_PRINT_TEST=0
 AUTO_SCAN_TEST=0
 AUTO_ADF_TEST=0
@@ -23,10 +24,10 @@ USB_WAIT_TIMEOUT=180
 RETRY_MAX_ATTEMPTS=3
 RETRY_BASE_DELAY_SECONDS=2
 RETRY_MAX_DELAY_SECONDS=30
-LOG_DIR=$TMP/log
-REPORT_DIR=$TMP/reports
-STATUS_FILE=$TMP/status.json
-BACKUP_DIR=$TMP/backup
+LOG_DIR=/var/log/onecloud-printer
+REPORT_DIR=/var/lib/onecloud-printer/reports
+STATUS_FILE=/var/lib/onecloud-printer/status.json
+BACKUP_DIR=/var/lib/onecloud-printer/backup
 SOFTWARE_VERSION=test-version
 EOF
 
@@ -75,6 +76,7 @@ EOF
 chmod +x "$TMP/bin/dpkg" "$TMP/bin/gcc" "$TMP/bin/uname" "$TMP/bin/systemctl"
 
 common_env=(
+    "OCP_ROOT=$TMP/root"
     "ONECLOUD_CONFIG=$TMP/config"
     "ONECLOUD_BOOT_ID_FILE=$TMP/boot_id"
     "ONECLOUD_LOG_TO_FILE=0"
@@ -129,17 +131,17 @@ assert by_id["usb_printer"]["detail"] == "no-output"
 PY
 pass 'dry run preserves all item states and round-trips C0 and sanitizes malformed UTF-8; the new USB root wins'
 
-[[ ! -e $TMP/status.json ]] || fail 'dry run unexpectedly wrote status'
+[[ ! -e $state/status.json ]] || fail 'dry run unexpectedly wrote status'
 [[ ! -e $TMP/forbidden-called ]] || fail 'forbidden print/scan command invoked'
 pass 'dry run has no status or hardware side effects'
 
 # Normal run persists report and status atomically, using the legacy USB root.
 OCP_USB_SYSFS_ROOT='' run_diagnose > "$TMP/run.out"
-assert_file_contains "$TMP/status.json" '"overall_phase0_status"'
-assert_file_contains "$TMP/status.json" '"printer_usb_status"'
-report=$(find "$TMP/reports" -maxdepth 1 -name 'phase0-*.json' -print -quit)
+assert_file_contains "$state/status.json" '"overall_phase0_status"'
+assert_file_contains "$state/status.json" '"printer_usb_status"'
+report=$(find "$state/reports" -maxdepth 1 -name 'phase0-*.json' -print -quit)
 [[ -n $report ]] || fail 'persistent report missing'
-python3 - "$report" "$TMP/status.json" <<'PY'
+python3 - "$report" "$state/status.json" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     report = json.load(f)
@@ -164,17 +166,24 @@ pass 'diagnose persists report and matching status'
     run_diagnose > "$TMP/busy.out" 2>&1 || rc=$?
     [[ $rc == 75 ]] || fail "concurrent diagnostic returned $rc"
     assert_file_contains "$TMP/busy.out" 'Could not acquire the diagnostic report lock'
-) 9> "$TMP/reports/.diagnose.lock"
-[[ $(find "$TMP/reports" -maxdepth 1 -name 'phase0-*.json' | wc -l) -eq 1 ]] || fail 'concurrent diagnostic wrote another report'
+) 9> "$state/reports/.diagnose.lock"
+[[ $(find "$state/reports" -maxdepth 1 -name 'phase0-*.json' | wc -l) -eq 1 ]] || fail 'concurrent diagnostic wrote another report'
 pass 'diagnose refuses concurrent report recovery and publication'
 
 # Generation failure keeps the previous complete report untouched.
 cp "$report" "$TMP/previous.json"
-touch "$TMP/not-a-directory"
-if env "${common_env[@]}" REPORT_DIR="$TMP/not-a-directory/reports" \
-    STATUS_FILE="$TMP/status-fail.json" bash "$ROOT/src/diagnose.sh" > "$TMP/fail.out" 2>&1; then
+# Inject failure at publication, after validation and temporary report creation.
+cat > "$TMP/bin/mv" <<'EOF'
+#!/bin/bash
+[[ ${!#} == */phase0-*.json ]] && exit 74
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$TMP/bin/mv"
+if REAL_MV=$(command -v mv) run_diagnose > "$TMP/fail.out" 2>&1; then
     fail 'expected report-generation failure'
 fi
+assert_file_contains "$TMP/fail.out" 'Report generation failed'
+rm -- "$TMP/bin/mv"
 cmp -s "$report" "$TMP/previous.json" || fail 'previous complete report changed'
 pass 'failed generation preserves previous report'
 

@@ -55,6 +55,8 @@
 
 安装时，外部配置必须已存在。安装器校验后导入统一部署路径，若已有配置与导入内容不同则拒绝覆盖。运行时可显式覆盖读取路径。读取已存在的配置依赖 Python 3，安全读取器通过目录文件描述符逐级打开并校验路径。持久化诊断使用 util-linux 的 `flock`，同一报告目录内只允许一个进程恢复和写入报告。
 
+`LOG_DIR` 必须使用 `/var/log/onecloud-printer` 或其子目录。`REPORT_DIR`、`STATUS_FILE` 和 `BACKUP_DIR` 必须位于 `/var/lib/onecloud-printer` 下。环境变量覆盖同样受此限制。已有路径组件不能是符号链接，且只能由可信所有者写入。`STATUS_FILE` 已存在时必须是常规文件。
+
 ## 路线图
 
 | Phase | 内容 | 状态 |
@@ -86,6 +88,14 @@
 | [docs/plan.txt](docs/plan.txt) | 原始需求文档 |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方许可证声明 |
 | [LICENSE](LICENSE) | MIT 许可证 |
+
+## 安全边界
+
+- 本项目仅适用于可信局域网，不要将 IPP (631)、eSCL (8090) 或 CUPS 管理端口暴露到公网或不可信网段。
+- 局域网内 IPP 打印默认无认证；CUPS Web 管理必须走 HTTPS 并登录管理员。
+- AirSane 仅监听 eth0、使用客户端白名单且关闭 Web 界面。
+- saned 模板未预先授权任何客户端。启用服务前，填写明确的客户端地址并核查实际生效的 saned 配置。
+- mDNS/DNS-SD 不防同网段伪造，发现服务 ≠ 已认证服务。
 
 ## 许可证
 

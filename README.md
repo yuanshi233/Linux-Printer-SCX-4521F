@@ -55,6 +55,8 @@ The default configuration path is `/etc/onecloud-printer/onecloud-printer.conf`.
 
 An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors. Persistent diagnostics use `flock` from util-linux to serialize report recovery and publication.
 
+Keep `LOG_DIR` at `/var/log/onecloud-printer` or a subdirectory. Set `REPORT_DIR`, `STATUS_FILE`, and `BACKUP_DIR` to paths below `/var/lib/onecloud-printer`. These limits apply to environment overrides as well. Existing path components must be free of symlinks and writable only by their trusted owner. If `STATUS_FILE` exists, it must be a regular file.
+
 ## Roadmap
 
 | Phase | Content | Status |
@@ -86,6 +88,14 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 | [docs/plan.txt](docs/plan.txt) | Original requirements document |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party license notices |
 | [LICENSE](LICENSE) | MIT license |
+
+## Security Model
+
+- This project is designed for a trusted LAN only. Do not expose IPP (631), eSCL (8090), or the CUPS administration port to the public internet or untrusted network segments.
+- IPP printing on the LAN is unauthenticated by default; CUPS web administration requires HTTPS and administrator credentials.
+- AirSane listens only on eth0, uses a client allowlist, and has its web interface disabled.
+- The saned template does not pre-authorize any client. Add an explicit client address and review the effective saned configuration before enabling the service.
+- mDNS/DNS-SD does not protect against spoofing on the same network segment; a discovered service is not an authenticated service.
 
 ## License
 

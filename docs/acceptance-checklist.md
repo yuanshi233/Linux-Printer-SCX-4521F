@@ -55,6 +55,7 @@ The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck 
 | 1.1 | Directory structure exists | PASS | Live deployment verified |
 | 1.1a | Build environment detection output recorded | PASS | `armhf`, `arm-linux-gnueabihf`, 32-bit |
 | 1.2 | systemd unit verification and startup on OneCloud | PASS | `systemd-analyze verify` passed. Diagnose and printer units started successfully. |
+| 1.2a | Sandboxed printer, scan and diagnose units on OneCloud | NOT_TESTED | Verify all three units start under the hardened settings and can write in their allowed log and state directories. Static unit verification and simulated services do not exercise the device sandbox. |
 | 1.3 | udev rule matches the real USB device | PASS | `udevadm info` showed the expected `SYSTEMD_WANTS` |
 | 1.4 | Deployed configuration read and write | PASS | Verified on OneCloud |
 | 1.5 | Report read and write | PASS | Verified on OneCloud |

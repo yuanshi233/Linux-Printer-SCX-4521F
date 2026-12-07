@@ -67,6 +67,7 @@ config_key_allowed() {
 
 # Walk from the root with pinned directory descriptors. Validate and read the
 # same regular file, and reject any replacement detected during the read.
+# Writable path checks share this walk and allow missing descendants.
 read_trusted_config() {
     python3 -I - "$1" "${2:-read}" <<'PY_CONFIG'
 import os
@@ -77,6 +78,8 @@ from contextlib import ExitStack
 path, operation = sys.argv[1:3]
 uid = os.geteuid()
 limit = 65536
+writable = operation in ('writable-dir', 'writable-file')
+kind = 'writable path' if writable else 'config file'
 
 
 def identity(info):
@@ -100,12 +103,13 @@ try:
         if root_info.st_uid != 0 or root_info.st_mode & 0o022:
             raise ValueError('untrusted filesystem root')
         links = []
-        for index, part in enumerate(parts[:-1]):
+        directories = parts if operation == 'writable-dir' else parts[:-1]
+        for index, part in enumerate(directories):
             parent = directory
             try:
                 directory = open_fd(part, flags, parent)
             except FileNotFoundError:
-                if operation == 'parents':
+                if operation == 'parents' or writable:
                     sys.exit(0)
                 raise
             info = os.fstat(directory)
@@ -115,10 +119,19 @@ try:
                 raise ValueError('untrusted parent directory')
             links.append((parent, part, info.st_dev, info.st_ino))
 
-        if operation == 'parents':
+        if operation in ('parents', 'writable-dir'):
             sys.exit(0)
 
         name = parts[-1]
+        if operation == 'writable-file':
+            try:
+                info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                sys.exit(0)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid not in (0, uid)
+                    or info.st_mode & 0o022):
+                raise ValueError('untrusted writable file owner, type or mode')
+            sys.exit(0)
         fd = open_fd(name, os.O_RDONLY | os.O_NONBLOCK, directory)
         before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode) or before.st_uid != uid or before.st_mode & 0o022:
@@ -137,8 +150,29 @@ try:
         data.decode('utf-8')
         sys.stdout.buffer.write(data + b'.')  # Preserve trailing newlines in Bash.
 except (OSError, ValueError) as error:
-    sys.exit(f'Refusing untrusted config file: {path}: {error}')
+    sys.exit(f'Refusing untrusted {kind}: {path}: {error}')
 PY_CONFIG
+}
+
+validate_writable_path() {
+    local key=$1 value=$2 prefix=${3%/} allowed=/var/lib/onecloud-printer
+    local operation=writable-dir
+    [[ $value == /* && ! $value =~ [[:cntrl:]] ]] || return 1
+    case "$value/" in
+        *//*|*/./*|*/../*) return 1 ;;
+    esac
+    case $key in
+        LOG_DIR) allowed=/var/log/onecloud-printer ;;
+        STATUS_FILE) operation=writable-file ;;
+    esac
+    allowed="$prefix$allowed"
+    [[ $value == "$allowed/"* || ( $key == LOG_DIR && $value == "$allowed" ) ]] || return 1
+
+    # File values use the target namespace. Effective values already include the test root.
+    if [[ -z $3 ]]; then
+        value=$(root_path "$value")
+    fi
+    read_trusted_config "$value" "$operation"
 }
 
 validate_config_value() {
@@ -153,7 +187,7 @@ validate_config_value() {
         RETRY_BASE_DELAY_SECONDS|RETRY_MAX_DELAY_SECONDS)
             [[ $value =~ ^[0-9]{1,4}$ ]] && (( 10#$value <= 300 )) ;;
         LOG_DIR|REPORT_DIR|STATUS_FILE|BACKUP_DIR)
-            [[ $value == /* && $value != *$'\n'* && $value != *'..'* ]] ;;
+            validate_writable_path "$key" "$value" "${3-}" ;;
         SOFTWARE_VERSION)
             [[ -n $value && $value =~ ^[A-Za-z0-9._+-]+$ ]] ;;
         *) return 1 ;;
@@ -213,7 +247,8 @@ parse_config_contents() {
 
 # Precedence: built-in safe defaults < validated file < caller environment.
 load_config() {
-    local path key entry
+    local path key entry root
+    root=$(onecloud_root)
     local -a overrides=()
     local -a keys=("${ONECLOUD_CONFIG_ALLOWED_KEYS[@]}")
     for key in "${keys[@]}"; do
@@ -232,7 +267,7 @@ load_config() {
         printf -v "${entry%%=*}" '%s' "${entry#*=}"
     done
     for key in "${keys[@]}"; do
-        validate_config_value "$key" "${!key}" || {
+        validate_config_value "$key" "${!key}" "$root" || {
             printf 'Invalid effective config: %s=%s\n' "$key" "${!key}" >&2
             return 1
         }

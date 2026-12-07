@@ -2,20 +2,14 @@
 
 ## Supported Versions
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
-
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+This project is pre-1.0. Only the latest commit on `main` and the most recent tagged release (currently 0.1.0-phase1) receive fixes.
 
 ## Reporting a Vulnerability
 
-Use this section to tell people how to report a vulnerability.
+Please do NOT open a public issue for a vulnerability. Use GitHub Private Vulnerability Reporting: Repository -> Security -> Report a vulnerability.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Include: affected file/service, reproduction steps, LAN preconditions. You can expect an initial response within 7 days.
+
+## Scope Notes
+
+Designed for a trusted LAN only. IPP printing is unauthenticated by design on the LAN; CUPS web administration requires HTTPS + admin credentials. Vulnerabilities in upstream CUPS, SANE, SpliX or AirSane should be reported upstream.
