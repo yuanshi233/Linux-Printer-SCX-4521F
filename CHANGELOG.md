@@ -1,5 +1,13 @@
 # Changelog / 变更日志
 
+## v0.1.0 — 2026-12-09
+
+- First tagged release. / 首个正式版本。
+- Replaced the template `SECURITY.md` with the project's actual security policy; removed four template CI workflows and added Dependabot for GitHub Actions. / 以真实安全政策替换模板 `SECURITY.md`；删除四个模板 CI 工作流，新增 Dependabot。
+- Sandboxed the printer, scan and diagnose systemd units and bounded their writable paths. / 为打印、扫描、诊断三个 systemd 服务加沙箱加固并约束可写路径。
+- Documented the LAN security boundary in both READMEs and corrected the saned template wording. / 双语 README 补齐局域网安全边界，修正 saned 模板文案。
+- Added server-side AirPrint/Mopria verification (acceptance 3.14 DETECTED, 3.15 PASS). / 新增 AirPrint/Mopria 服务端验证（验收 3.14 DETECTED、3.15 PASS）。
+
 ## Unreleased / 未发布
 
 - Serialize report recovery and writing, preserve local extensions during uninstall, and record AirSane and the saned socket independently. / 串行化报告恢复与写入，卸载保留本地扩展，并独立记录 AirSane 及 saned socket。
