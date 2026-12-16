@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-This project is pre-1.0. Only the latest commit on `main` and the most recent tagged release (currently 0.1.0-phase1) receive fixes.
+This project is pre-1.0. Only the latest commit on `main` and the most recent tagged release (currently v0.1.0) receive fixes.
 
 ## Reporting a Vulnerability
 

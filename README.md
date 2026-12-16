@@ -87,6 +87,12 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 | [docs/hardware-report.md](docs/hardware-report.md) | Phase 0 hardware report |
 | [docs/acceptance-checklist.md](docs/acceptance-checklist.md) | Acceptance checklist |
 | [docs/risk-register.md](docs/risk-register.md) | Risk register |
+| [docs/network-printing.md](docs/network-printing.md) | Phase 3 network printing (IPP/AirPrint/Mopria) |
+| [docs/drivers/splix.md](docs/drivers/splix.md) | SpliX candidate notes |
+| [docs/drivers/sane.md](docs/drivers/sane.md) | SANE scan research |
+| [docs/drivers/airsane.md](docs/drivers/airsane.md) | AirSane network scan research |
+| [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md) | foo2zjs alternative notes |
+| [SECURITY.md](SECURITY.md) | Security policy and vulnerability reporting |
 | [docs/plan.txt](docs/plan.txt) | Original requirements document |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party license notices |
 | [LICENSE](LICENSE) | MIT license |
@@ -110,7 +116,7 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 |---|---|---|
 | Print framework | CUPS | Installed `2.4.2-3+deb12u11`. Local USB queue and network IPP verified |
 | Print driver | SpliX | Real queue uses Debian armhf `2.0.0+svn315-7` with the exact SCX-4521F PPD. Native build of the same version passed |
-| Alternative driver | foo2zjs | Not investigated |
+| Alternative driver | foo2zjs | Alternative research only; SCX-4521F support not claimed (see [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md)) |
 | Scan framework | SANE | Bookworm 1.2.1-2 installed on the test OneCloud |
 | Scan backend | xerox_mfp (primary research) | Flatbed capture verified with the isolated 1.3.1-3 source build |
 | Alternative backend | Samsung historical driver | Not investigated |
