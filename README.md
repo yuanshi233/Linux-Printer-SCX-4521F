@@ -49,7 +49,7 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 
 Local checks and hosted CI results apply only to the revision or snapshot tested; neither replaces on-device acceptance. On-device acceptance tracks OneCloud behavior, SCX-4521F hardware, client printing and client scanning independently. See the [acceptance checklist](docs/acceptance-checklist.md#evidence-levels) for scope and current evidence.
 
-For iPhone and Android setup and testing, see [AirPrint and Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria).
+No phone available? Run the [mobile protocol simulation](docs/network-printing.md#simulate-mobile-printing-without-a-phone). It checks IPP and DNS-SD prerequisites, not phone discovery or paper output. For real-device acceptance, see [AirPrint and Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria).
 
 ## Configuration
 

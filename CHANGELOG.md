@@ -2,6 +2,8 @@
 
 ## Unreleased / 未发布
 
+- Run mobile-print protocol regression tests in CI with real IPP requests on loopback and simulated DNS-SD records; phone discovery and physical output remain untested. / 在 CI 中用真实回环 IPP 请求和模拟 DNS-SD 记录回归移动打印协议；手机发现与实际出纸仍待验收。
+
 - Share USB detection across tools and services, including Linux sysfs links, and report probe, queue and backup failures explicitly. / 工具和服务共用 USB 探测，支持 Linux sysfs 链接，并明确报告探测、队列和备份故障。
 - Validate Phase 0 status and bound log/status paths; guard AirSane reference flags and public documentation in CI. / 校验 Phase 0 状态与日志、状态路径；在 CI 中检查 AirSane 参考单元及公开文档。
 - Documentation on `main` after `v0.1.0` corrects support, evidence and acceptance summaries without changing the released source. / `v0.1.0` 之后的 `main` 文档修正了支持版本、证据与验收汇总，不改变已发布的源码。

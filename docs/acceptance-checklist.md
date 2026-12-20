@@ -104,6 +104,10 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 | 3.14 | Mobile DNS-SD advertisement from a LAN host | DETECTED | Live PTR, SRV and TXT for IPP, IPPS and the AirPrint universal subtype. The TXT record advertised URF, PWG Raster and the CUPS Mopria marker. |
 | 3.15 | Mobile IPP formats and `Validate-Job` | PASS | OneCloud returned `successful-ok` for the attribute query and for URF, PWG Raster and PDF. No job was submitted. |
 
+### Offline mobile protocol simulation
+
+**SIMULATED** — Linux loopback with real `ipptool` and fixture DNS-SD output. The production probe verified queue attributes and `Validate-Job` for URF, PWG Raster and PDF, reported failure when the fixture refused either raster format or stopped accepting jobs. No job or document was sent. No phones were used; rows 3.5–3.8 remain `NOT_TESTED`. Reproduce with [the simulation commands](network-printing.md#simulate-mobile-printing-without-a-phone). This result is separate from the device acceptance totals.
+
 ## Phase 4: Scan Driver
 
 | # | Item | Status | Notes |

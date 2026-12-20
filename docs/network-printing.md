@@ -108,6 +108,29 @@ If a phone cannot see the queue, repeat the server checks from the same LAN as
 that phone and check the Wi-Fi segment for guest or client isolation. Keep the
 queue identifier stable when editing the display name in CUPS.
 
+## Simulate mobile printing without a phone
+
+On a Linux test host with Python 3, Bash, coreutils and `ipptool` (Debian/Ubuntu
+package `cups-ipp-utils`), run from the repository root:
+
+```sh
+bash test/test_network_print.sh  # DNS-SD records, mismatch cases and exit codes
+python3 -I test/test_mobile_ipp.py  # real IPP 2.0 requests on loopback
+```
+
+The second test runs the production probe and IPP test file with real `ipptool`
+against a temporary queue on `127.0.0.1`. DNS-SD browse output comes from a
+fixture, not multicast. The queue accepts only `Get-Printer-Attributes` and
+`Validate-Job` with no document bytes. The tests cover URF, PWG Raster and PDF
+validation, advertised raster formats that are rejected by IPP, and a queue
+that is not accepting jobs. Bash CI runs both tests without a printer, CUPS
+scheduler or Avahi daemon.
+
+This is simulated protocol evidence, not an iOS/Android emulator or a Mopria
+certification test. It does not exercise Wi-Fi discovery, client rendering,
+job submission, CUPS filters or paper output. Both clients' discovery and print
+results stay `NOT_TESTED` until verified independently.
+
 ## Acceptance criteria
 
 `src/network/client-acceptance.sh` lists the independent client matrix and is

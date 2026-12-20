@@ -209,16 +209,19 @@ EOF
 cat > "$FAKE/avahi-browse" <<'EOF'
 #!/usr/bin/env bash
 host=192.0.2.10 port=631 queue=Office urf='V1.4,W8,RS600' mopria=1.3
+pdl=application/pdf,image/urf,image/pwg-raster
 case ${MOBILE_FIXTURE:-good} in
     other-host) host=192.0.2.11 ;;
     other-port) port=8631 ;;
     other-queue) queue=Office2 ;;
     no-urf) urf='' ;;
     no-mopria) mopria='' ;;
+    no-urf-pdl) pdl=application/pdf,image/pwg-raster ;;
+    no-pwg-pdl) pdl=application/pdf,image/urf ;;
     no-airprint) [[ $2 != _universal._sub._ipp._tcp ]] || exit 0 ;;
 esac
-printf '=;eth0;IPv4;Mobile Queue;%s;local;print.local;%s;%s;"rp=printers/%s" "pdl=application/pdf,image/urf,image/pwg-raster" "URF=%s" "mopria-certified=%s"\n' \
-    "$2" "$host" "$port" "$queue" "$urf" "$mopria"
+printf '=;eth0;IPv4;Mobile Queue;%s;local;print.local;%s;%s;"rp=printers/%s" "pdl=%s" "URF=%s" "mopria-certified=%s"\n' \
+    "$2" "$host" "$port" "$queue" "$pdl" "$urf" "$mopria"
 EOF
 chmod +x "$FAKE/ipptool" "$FAKE/avahi-browse"
 expect_exit 0 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
@@ -233,13 +236,16 @@ for mode in other-host other-port other-queue; do
     assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=FAIL'
     assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=FAIL'
 done
-for mode in no-airprint no-urf; do
+for mode in no-airprint no-urf no-urf-pdl; do
     MOBILE_FIXTURE=$mode expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
     assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=FAIL'
     assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=DETECTED'
 done
-MOBILE_FIXTURE=no-mopria expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
-assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=FAIL'
+for mode in no-mopria no-pwg-pdl; do
+    MOBILE_FIXTURE=$mode expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
+    assert_contains "$TMP/mobile.out" 'MOPRIA_DNS_SD=FAIL'
+    assert_contains "$TMP/mobile.out" 'AIRPRINT_DNS_SD=DETECTED'
+done
 MOBILE_IPP_RC=1 expect_exit 1 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office
 assert_contains "$TMP/mobile.out" 'MOBILE_IPP=FAIL'
 PATH="$NO_TIMEOUT" expect_exit 2 "$TMP/mobile.out" bash "$mobile" 192.0.2.10 Office

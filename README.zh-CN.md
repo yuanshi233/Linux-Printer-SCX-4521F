@@ -49,7 +49,7 @@
 
 本地检查和托管 CI 结果仅适用于受检版本或快照，均不能替代真机验收。真机验收分别记录玩客云功能、SCX-4521F 硬件、客户端打印和客户端扫描。检查范围与当前证据见 [验收清单](docs/acceptance-checklist.md#evidence-levels)。
 
-iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria)。
+没有手机也能运行[移动打印协议模拟](docs/network-printing.md#simulate-mobile-printing-without-a-phone)，验证 IPP 和 DNS-SD 前置条件，但不代替手机发现或实际出纸。真机验收见 [AirPrint 和 Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria)。
 
 ## 配置
 
