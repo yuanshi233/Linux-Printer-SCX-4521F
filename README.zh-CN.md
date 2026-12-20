@@ -87,6 +87,12 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 | [docs/hardware-report.md](docs/hardware-report.md) | Phase 0 硬件检测报告 |
 | [docs/acceptance-checklist.md](docs/acceptance-checklist.md) | 验收清单 |
 | [docs/risk-register.md](docs/risk-register.md) | 风险登记 |
+| [docs/network-printing.md](docs/network-printing.md) | Phase 3 网络打印（IPP/AirPrint/Mopria） |
+| [docs/drivers/splix.md](docs/drivers/splix.md) | SpliX 候选驱动记录 |
+| [docs/drivers/sane.md](docs/drivers/sane.md) | SANE 扫描研究 |
+| [docs/drivers/airsane.md](docs/drivers/airsane.md) | AirSane 网络扫描研究 |
+| [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md) | foo2zjs 备选驱动记录 |
+| [SECURITY.md](SECURITY.md) | 安全政策与漏洞报告 |
 | [docs/plan.txt](docs/plan.txt) | 原始需求文档 |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方许可证声明 |
 | [LICENSE](LICENSE) | MIT 许可证 |
@@ -110,7 +116,7 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 |---|---|---|
 | 打印框架 | CUPS | 已安装 `2.4.2-3+deb12u11`，已验证本地 USB 队列和网络 IPP |
 | 打印驱动 | SpliX | Debian armhf `2.0.0+svn315-7` 和精确 SCX-4521F PPD 用于实际队列。相同版本原生编译通过 |
-| 备选驱动 | foo2zjs | 未调查 |
+| 备选驱动 | foo2zjs | 仅作备选研究，未声称支持 SCX-4521F（见 [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md)） |
 | 扫描框架 | SANE | 玩客云已安装 Bookworm 1.2.1-2 |
 | 扫描后端 | xerox_mfp（首选研究） | 隔离的 1.3.1-3 源码构建已验证平板取图 |
 | 备选后端 | Samsung 历史驱动 | 未调查 |
