@@ -161,9 +161,9 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 
 | Status | Count |
 |---|---|
-| DETECTED | 13 |
-| NOT_TESTED | 10 |
-| PASS | 39 |
+| DETECTED | 14 |
+| NOT_TESTED | 11 |
+| PASS | 40 |
 | FAIL | 1 |
 | SIMULATED | 5 |
 
