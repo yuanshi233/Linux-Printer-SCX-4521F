@@ -107,6 +107,9 @@ jobs:
           ((${#xml_files[@]} > 0))
           xmllint --noout "${xml_files[@]}"
 
+      - name: Public documentation links, privacy and acceptance totals
+        run: python3 test/check_public_docs.py
+
       - name: Workflow YAML parsing
         run: |
           python3 - <<'PY'

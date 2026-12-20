@@ -4,7 +4,7 @@
 
 基于 Armbian 的玩客云（OneCloud）网络打印与扫描服务器，通过 USB 连接 Samsung SCX-4521F 多功能一体机。
 
-真机证据基线为 `b3714c0`（2026-12-05）。玩客云已识别 `04e8:3419`（SCX-4x21 Series），Phase 0 完成。详细结果见 [验收清单](docs/acceptance-checklist.md)。
+2026-12-05 的 `b3714c0` 记录了主机初始调查。同日后续检查记录了打印机 USB 识别（`04e8:3419`，完成 Phase 0）、部署和打印。真机扫描证据记录于 2026-12-07。详细结果见 [验收清单](docs/acceptance-checklist.md)。
 
 ---
 
@@ -47,7 +47,7 @@
 
 ## 证据等级
 
-实现、语法检查、离线测试和模拟安装各自记录。真机验收分别记录玩客云功能、SCX-4521F 硬件、客户端打印和客户端扫描。检查范围与当前证据见 [验收清单](docs/acceptance-checklist.md#evidence-levels)。
+本地检查和托管 CI 结果仅适用于受检版本或快照，均不能替代真机验收。真机验收分别记录玩客云功能、SCX-4521F 硬件、客户端打印和客户端扫描。检查范围与当前证据见 [验收清单](docs/acceptance-checklist.md#evidence-levels)。
 
 iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria)。
 
@@ -55,7 +55,7 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 
 默认配置路径为 `/etc/onecloud-printer/onecloud-printer.conf`。安装和运行时按 `OCP_CONFIG_FILE`、`ONECLOUD_CONFIG`、`ONECLOUD_CONFIG_FILE` 的顺序选择第一个非空覆盖。其中 `OCP_CONFIG_FILE` 为主覆盖，后两项用于兼容旧配置。
 
-安装时，外部配置必须已存在。安装器校验后导入统一部署路径，若已有配置与导入内容不同则拒绝覆盖。运行时可显式覆盖读取路径。读取已存在的配置依赖 Python 3，安全读取器通过目录文件描述符逐级打开并校验路径。持久化诊断使用 util-linux 的 `flock`，同一报告目录内只允许一个进程恢复和写入报告。
+安装时，外部配置必须已存在。安装器校验后导入统一部署路径，若已有配置与导入内容不同则拒绝覆盖。运行时可显式覆盖读取路径。读取已存在的配置依赖 Python 3，安全读取器通过目录文件描述符逐级打开并校验路径。持久化诊断使用 util-linux 的 `flock` 串行化诊断报告的恢复和发布，状态文件也在锁内写入。卸载和恢复工具的报告不受此锁约束。
 
 `LOG_DIR` 必须使用 `/var/log/onecloud-printer` 或其子目录。`REPORT_DIR`、`STATUS_FILE` 和 `BACKUP_DIR` 必须位于 `/var/lib/onecloud-printer` 下。环境变量覆盖同样受此限制。已有路径组件不能是符号链接，且只能由可信所有者写入。`STATUS_FILE` 已存在时必须是常规文件。
 
@@ -71,7 +71,7 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 | Phase 3 | 网络打印（IPP/Avahi/AirPrint/Mopria） | IPv4 IPP/DNS-SD 已验证，Windows 独立收到 mDNS PTR。Windows 直连 IPP 作业 #2 和 WSL Ubuntu 直连 IPP 作业 #3 各输出一页，用户已现场确认。Windows 系统添加队列报 `0x80070005`，AirPrint 和 Mopria 服务端 DNS-SD 与 IPP 格式检查通过。手机发现与实际出纸待测 |
 | Phase 4 | 扫描驱动（SANE/xerox_mfp） | 隔离编译 Debian SANE 1.3.1-3 后，平板扫描及两页 ADF 扫描通过 |
 | Phase 5 | 网络扫描（AirSane/saned） | AirSane 已部署，重启后 Windows 直连 eSCL 平板取图及 DNS-SD 验证通过。网络 ADF 及原生客户端待测 |
-| Phase 6 | 真机自动化验收 | 自动报告及跨启动保留已验证，中断恢复及断网检测已模拟验证 |
+| Phase 6 | 真机自动化验收 | 已在真机验证自动报告及跨启动保留；写入中断恢复与断网 USB 检测通过模拟验证 |
 | Phase 7 | 正式交付 | 部署及恢复工具已测试，ADF 扫描输出已合并为通过校验的两页 PDF。原生客户端验收待完成 |
 
 详细计划见 [docs/PLAN.zh-CN.md](docs/PLAN.zh-CN.md)。
@@ -93,6 +93,7 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 | [docs/drivers/airsane.md](docs/drivers/airsane.md) | AirSane 网络扫描研究 |
 | [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md) | foo2zjs 备选驱动记录 |
 | [SECURITY.md](SECURITY.md) | 安全政策与漏洞报告 |
+| [CHANGELOG.md](CHANGELOG.md) | 发布历史与源码版本 |
 | [docs/plan.txt](docs/plan.txt) | 原始需求文档 |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | 第三方许可证声明 |
 | [LICENSE](LICENSE) | MIT 许可证 |
@@ -101,9 +102,10 @@ iPhone 和 Android 的配置与验收步骤见 [AirPrint 和 Mopria](docs/networ
 
 - 本项目仅适用于可信局域网，不要将 IPP (631)、eSCL (8090) 或 CUPS 管理端口暴露到公网或不可信网段。
 - 局域网内 IPP 打印默认无认证；CUPS Web 管理必须走 HTTPS 并登录管理员。
-- AirSane 仅监听 eth0、使用客户端白名单且关闭 Web 界面。
+- 随项目提供的 AirSane 单元仅绑定 eth0，使用客户端白名单并关闭 Web 界面。
 - saned 模板未预先授权任何客户端。启用服务前，填写明确的客户端地址并核查实际生效的 saned 配置。
 - mDNS/DNS-SD 不防同网段伪造，发现服务 ≠ 已认证服务。
+- 仅接入可信 USB 设备，并限制对玩客云的物理接触。匹配 VID/PID 不等于认证设备。详见[安全政策](SECURITY.md#scope-notes)。
 
 ## 许可证
 

@@ -6,6 +6,7 @@ TMP="$TMP_ROOT/private"
 mkdir -p "$TMP"
 chmod 0700 "$TMP"
 export ONECLOUD_TRUSTED_TEST_ROOT="$TMP"
+unset OCP_USB_SYSFS_ROOT
 export USB_SYSFS_ROOT="$TMP/empty-usb-root"
 mkdir -p "$USB_SYSFS_ROOT"
 export ONECLOUD_LOG_TO_FILE=0
@@ -31,6 +32,7 @@ printf '04e8\n' > "$TMP/usb/1-1/idVendor"
 printf '3419\n' > "$TMP/usb/1-1/idProduct"
 printf 'none\n' > "$TMP/empty-usb"
 USB_SYSFS_ROOT="$TMP/usb" USB_LSUSB_SNAPSHOT="$TMP/empty-usb" bash "$ROOT/src/scan/usb-detect.sh" > "$TMP/usb.out" || fail "USB fixture"
+grep -Fxq $'USB_DEVICE\tsource=sysfs path=1-1' "$TMP/usb.out" || fail 'USB sysfs record changed'
 assert_contains "$TMP/usb.out" "USB_DETECTION=DETECTED"
 assert_contains "$TMP/usb.out" "SANE_ENUMERATION=NOT_TESTED"
 assert_contains "$TMP/usb.out" "SCAN_FLAT=NOT_TESTED"
@@ -45,6 +47,10 @@ pass 'USB non-detection'
 cat > "$TMP/bin/lsusb" <<'EOF'
 #!/usr/bin/env bash
 printf 'Bus 001 Device 002: ID 04e8:3419 Samsung SCX-4521F\n'
+if [[ ${LSUSB_MANY_DEVICES:-0} == 1 ]]; then
+    # Fill the pipe after the first match so an early grep -q closes it too soon.
+    awk 'BEGIN { for (i = 0; i < 32768; ++i) printf "Bus %03d Device %03d: ID 1d6b:0002 Linux Foundation root hub\n", 2 + int(i / 127), 1 + i % 127 }'
+fi
 EOF
 cat > "$TMP/bin/sane-find-scanner" <<'EOF'
 #!/usr/bin/env bash
@@ -63,13 +69,33 @@ cat > "$TMP/bin/avahi-browse" <<'EOF'
 printf '=;eth0;IPv4;AirSane;_uscan._tcp;local\n'
 EOF
 chmod +x "$TMP/bin"/*
-PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/empty" bash "$ROOT/src/scan/sane-detect.sh" > "$TMP/sane.out" || fail "sane layers fixture"
+PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/empty" USB_LSUSB_SNAPSHOT="$TMP/missing-usb" \
+    bash "$ROOT/src/scan/sane-detect.sh" > "$TMP/sane.out" || fail "sane layers fixture"
 assert_contains "$TMP/sane.out" "USB_DETECTION=DETECTED"
 assert_contains "$TMP/sane.out" "SANE_FIND_SCANNER=DETECTED"
 assert_contains "$TMP/sane.out" "SANE_ENUMERATION=DETECTED"
 assert_contains "$TMP/sane.out" "SCAN_FLAT=NOT_TESTED"
 assert_contains "$TMP/sane.out" "SCAN_ADF=NOT_TESTED"
 pass 'four scan levels remain independent'
+
+for tool in usb-detect sane-detect; do
+    PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/empty" USB_LSUSB_SNAPSHOT='' LSUSB_MANY_DEVICES=1 \
+        bash "$ROOT/src/scan/$tool.sh" > "$TMP/$tool-large.out" || fail "$tool missed the first device in large lsusb output"
+    grep -Fxq 'USB_DETECTION=DETECTED' "$TMP/$tool-large.out" || fail "$tool did not report live USB detection"
+done
+grep -Fxq 'USB_DEVICE source=lsusb' "$TMP/usb-detect-large.out" || fail 'USB live lsusb record changed'
+pass 'live USB detection drains large lsusb output after the first match'
+
+"$TMP/bin/lsusb" > "$TMP/usb.snapshot"
+PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/empty" USB_LSUSB_SNAPSHOT="$TMP/usb.snapshot" \
+    bash "$ROOT/src/scan/usb-detect.sh" > "$TMP/usb-snapshot.out" || fail 'USB snapshot was not detected'
+grep -Fxq 'USB_DEVICE source=lsusb-snapshot' "$TMP/usb-snapshot.out" || fail 'USB snapshot record changed'
+rc=0
+PATH="$TMP/bin:$PATH" USB_SYSFS_ROOT="$TMP/empty" USB_LSUSB_SNAPSHOT="$TMP/empty-usb" \
+    bash "$ROOT/src/scan/usb-detect.sh" > "$TMP/usb-snapshot-empty.out" || rc=$?
+[[ $rc == 1 ]] || fail 'a readable non-matching snapshot did not suppress live lsusb'
+assert_contains "$TMP/usb-snapshot-empty.out" 'USB_DETECTION=NOT_TESTED'
+pass 'readable snapshots take precedence over live lsusb'
 ! grep -Eq '/tmp/onecloud-sane-find\.\$\$|onecloud-sane-find\.\$@' "$ROOT/src/scan/sane-detect.sh" || fail 'predictable SANE temp name remains'
 pass 'SANE detection uses mktemp'
 
@@ -410,6 +436,10 @@ assert_contains "$TMP/pdf-input-alias.out" 'Output aliases an input PDF'
 mkfifo "$TMP/pipe.pdf"
 expect_failure "$TMP/pdf-pipe.out" bash "$pdf" "$TMP/pipe.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
 [[ -p $TMP/pipe.pdf ]] || fail 'PDF merge replaced a FIFO'
+ln -s "$TMP/out.pdf" "$TMP/pdf-link.pdf"
+expect_failure "$TMP/pdf-link.out" bash "$pdf" "$TMP/pdf-link.pdf" "$TMP/a.pdf" "$TMP/-b.pdf"
+assert_contains "$TMP/pdf-link.out" 'Output must be a regular file'
+[[ -L $TMP/pdf-link.pdf && $(cat "$TMP/out.pdf") == original ]] || fail 'PDF merge replaced a symlink or its target'
 mkdir "$TMP/pdf-directory"
 expect_failure "$TMP/pdf-directory.out" bash "$pdf" "$TMP/pdf-directory" "$TMP/a.pdf" "$TMP/-b.pdf"
 [[ -z $(find "$TMP/pdf-directory" -mindepth 1 -print) ]] || fail 'merge output was published inside the target directory'

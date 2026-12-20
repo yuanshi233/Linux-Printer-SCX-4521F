@@ -2,16 +2,16 @@
 set -Eeuo pipefail
 umask 027
 
-ROOT_PREFIX="${OCP_ROOT:-${ONECLOUD_ROOT:-/}}"
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+# shellcheck source=../src/lib/common.sh
+. "$SCRIPT_DIR/../src/lib/common.sh"
+# Do not let command substitution turn a root ending in a newline into another path.
+ROOT_PREFIX=$(onecloud_root && printf '.')
+ROOT_PREFIX=${ROOT_PREFIX%$'\n.'}
 SKIP_SYSTEMD=${OCP_SKIP_SYSTEMD:-0}
 
-ROOT_PREFIX="${ROOT_PREFIX%/}"
-[[ -n "$ROOT_PREFIX" ]] || ROOT_PREFIX="/"
-root_path() {
-    local relative=${1#/}
-    if [[ "$ROOT_PREFIX" == "/" ]]; then printf '/%s\n' "$relative"; else printf '%s/%s\n' "$ROOT_PREFIX" "$relative"; fi
-}
+ROOT_BASE=$ROOT_PREFIX
+[[ "$ROOT_PREFIX" != / ]] || ROOT_BASE=""
 
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '%s\n' "$*" >&2; }
@@ -28,7 +28,7 @@ paths=()
 backup_paths=(--path etc/onecloud-printer/onecloud-printer.conf)
 for entry in "${PROJECT_FILES[@]}"; do
     read -r _ _ target <<< "$entry"
-    path=$(root_path "$target")
+    path="$ROOT_BASE/$target"
     [[ ! -e $path || -f $path ]] && [[ ! -L $path ]] || die "managed path is not a regular file: $path"
     paths+=("$target")
     backup_paths+=(--path "$target")
@@ -58,14 +58,14 @@ fi
 
 removed=()
 for relative in "${paths[@]}"; do
-    path=$(root_path "$relative")
+    path="$ROOT_BASE/$relative"
     if [[ -e "$path" || -L "$path" ]]; then
         rm -f -- "$path"
         removed+=("$relative")
     fi
 done
 
-LIB_DIR=$(root_path /usr/local/lib/onecloud-printer)
+LIB_DIR="$ROOT_BASE/usr/local/lib/onecloud-printer"
 # Empty project directories can be removed. Local additions stay in place.
 for dir in "$LIB_DIR/lib" "$LIB_DIR/print" "$LIB_DIR/scan" "$LIB_DIR/network" "$LIB_DIR"; do
     [[ ! -d $dir || -L $dir ]] || rmdir -- "$dir" 2>/dev/null || true

@@ -1,6 +1,6 @@
 # OneCloud Printer — Acceptance Checklist
 
-The phase tables track device acceptance. On-device evidence below was recorded on 2026-12-05 at baseline `b3714c0`. Documentation checks record their own verification status.
+The phase tables aggregate evidence from separate runs. The initial host survey was recorded at `b3714c0` on 2026-12-05. Later checks that day recorded printer USB identification (`04e8:3419`, completing Phase 0), deployment and printing. On-device scan evidence was recorded on 2026-12-07. The Phase 4–5 scan results are not part of the initial snapshot.
 
 ## Diagnostic State Machine
 
@@ -31,9 +31,13 @@ Record the tested revision or working-tree snapshot, environment and result for 
 | CLIENT_PRINT_TESTED | A real client submits a job and physical output is observed. | The user confirmed physical output from the Windows curl and WSL Ubuntu direct IPP jobs. |
 | CLIENT_SCAN_TESTED | A real client completes a scan. | Windows direct eSCL returned a validated flatbed PNG. Native apps and network ADF remain `NOT_TESTED`. |
 
-[Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules and parses XML and workflow YAML.
+[Bash CI](../.github/workflows/bash-ci.yml) checks script syntax and ShellCheck, runs the offline suite and reruns `test/test_common.sh` as UID 0. It checks simulated install and uninstall, manifest verification, verify-only behavior and restore of modified contents. It also verifies the systemd units and udev rules, parses XML and workflow YAML, and checks tracked Markdown for inline local links, common disclosure patterns, and device-summary totals.
 
-The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck passed for all 30 scripts. systemd unit verification, udev rule verification, XML parsing and YAML parsing also passed. The hosted Bash CI result for these changes is `NOT_RUN`. Device and client acceptance require their own runs.
+The 2026-12-05 local checks used a pre-commit working-tree snapshot. ShellCheck passed for all 30 scripts. systemd unit verification, udev rule verification, XML parsing and YAML parsing also passed. No hosted result is recorded for that uncommitted snapshot.
+
+The 2026-12-20 engineering-review fix was checked locally in WSL Ubuntu: `bash -n` and `shellcheck --severity=warning` passed on 32 scripts, all seven fixture suites passed, the UID 0 configuration run and standalone backup/restore check passed, and the systemd, udev, XML, YAML and documentation checks passed. The hosted CI and device/client results for the repair are not recorded.
+
+Hosted evidence for committed revisions: on 2026-12-07, [Bash CI](https://github.com/yuanshi233/Linux-Printer-SCX-4521F/actions/runs/47795104171) reported success for `0269ff7`; on 2026-12-20, [Bash CI](https://github.com/yuanshi233/Linux-Printer-SCX-4521F/actions/runs/50615416319) and [CodeQL Advanced](https://github.com/yuanshi233/Linux-Printer-SCX-4521F/actions/runs/50615416351) reported success for `d2b17bf`. CodeQL analyzed GitHub Actions, not Bash. These runs do not validate later working-tree changes, OneCloud or printer hardware, or real clients.
 
 ## Phase 0: Environment Survey
 
@@ -158,6 +162,8 @@ Avahi `0.8-10+deb12u1` is limited to `eth0` and IPv4. CUPS `2.4.2-3+deb12u11` li
 ---
 
 ## Device acceptance summary
+
+Counts include Phase 0–7 device rows only. Documentation checks (`VERIFIED`) and hosted CI runs are separate.
 
 | Status | Count |
 |---|---|

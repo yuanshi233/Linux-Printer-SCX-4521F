@@ -3,10 +3,8 @@
 set -euo pipefail
 umask 077
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-LIB_DIR=$(cd -- "$SCRIPT_DIR/.." && pwd)
-if [[ -f "$LIB_DIR/lib/common.sh" ]]; then COMMON_LIB="$LIB_DIR/lib/common.sh"; else COMMON_LIB="$SCRIPT_DIR/../lib/common.sh"; fi
-# shellcheck source=../lib/common.sh
-. "$COMMON_LIB"
+# shellcheck source=src/lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh"
 # shellcheck source=src/scan/scan-common.sh
 . "$SCRIPT_DIR/scan-common.sh"
 umask 027
@@ -14,8 +12,6 @@ umask 027
 TARGET_VID=04e8
 TARGET_PID=3419
 PROBE_TIMEOUT=${SANE_PROBE_TIMEOUT:-10}
-USB_ROOT=${USB_SYSFS_ROOT:-/sys/bus/usb/devices}
-USB_SNAPSHOT=${USB_LSUSB_SNAPSHOT:-}
 
 case "$PROBE_TIMEOUT" in
     ''|*[!0-9]*) printf 'STATUS=FAIL\nNOTE=SANE_PROBE_TIMEOUT must be numeric.\n'; exit 64 ;;
@@ -36,22 +32,8 @@ if command -v timeout >/dev/null 2>&1; then have_timeout=1; fi
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-sane.XXXXXX")
 
 USB_DETECTION=NOT_TESTED
-if [[ -d "$USB_ROOT" ]]; then
-    while IFS= read -r -d '' id_vendor; do
-        dir=${id_vendor%/idVendor}
-        [[ -r "$dir/idProduct" ]] || continue
-        IFS= read -r vid < "$id_vendor" || true
-        IFS= read -r pid < "$dir/idProduct" || true
-        if [[ "${vid,,}" == "$TARGET_VID" && "${pid,,}" == "$TARGET_PID" ]]; then
-            USB_DETECTION=DETECTED
-            break
-        fi
-    done < <(find -L "$USB_ROOT" -maxdepth 2 -type f -name idVendor -print0 2>/dev/null)
-fi
-if [[ "$USB_DETECTION" == NOT_TESTED && -n "$USB_SNAPSHOT" && -r "$USB_SNAPSHOT" ]]; then
-    grep -Eqi "ID[[:space:]]+${TARGET_VID}:${TARGET_PID}" "$USB_SNAPSHOT" && USB_DETECTION=DETECTED
-elif [[ "$USB_DETECTION" == NOT_TESTED ]] && command -v lsusb >/dev/null 2>&1; then
-    lsusb 2>/dev/null | grep -Eqi "ID[[:space:]]+${TARGET_VID}:${TARGET_PID}" && USB_DETECTION=DETECTED
+if usb_target_probe "$TARGET_VID" "$TARGET_PID" >/dev/null; then
+    USB_DETECTION=DETECTED
 fi
 
 SANE_FIND_SCANNER=NOT_TESTED

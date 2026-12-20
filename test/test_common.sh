@@ -207,8 +207,17 @@ assert_eq "$(cat "$TMP/boot.out")" boot-from-test
 pass 'boot_id helper'
 
 mkdir -p "$TMP/reports"
-STATUS_FILE="$TMP/status.json" write_status_json '{"status":"PASS"}'
-assert_file_contains "$TMP/status.json" '"status":"PASS"'
+export STATUS_FILE="$TMP/status.json"
+write_phase0_status id time boot version COMPLETED COMPLETED DETECTED
+assert_file_contains "$STATUS_FILE" '"overall_phase0_status": "COMPLETED"'
+cp -- "$STATUS_FILE" "$TMP/status.before"
+if write_phase0_status id time boot version COMPLETED COMPLETED PENDING || [[ $? != 2 ]]; then
+    fail 'inconsistent Phase 0 summary accepted'
+fi
+if write_phase0_status id time boot version PASS COMPLETED DETECTED || [[ $? != 2 ]]; then
+    fail 'item status accepted as a Phase 0 completion state'
+fi
+cmp -- "$STATUS_FILE" "$TMP/status.before" || fail 'invalid summary replaced status'
 leftover=$(find "$TMP" -name '.status.json.tmp.*' -print -quit)
 [[ -z $leftover ]] || fail 'status temp remains'
 pass 'atomic status write replaces target without temp residue'
@@ -235,8 +244,8 @@ printf '{"report_id":"orphan"' > "$TMP/reports/.phase0.tmp.fixture"
 REPORT_DIR="$TMP/reports" recover_incomplete_reports
 report_is_complete "$TMP/reports/complete.json" || fail 'complete report was modified'
 assert_file_contains "$TMP/reports/phase0-interrupted.json" '"incomplete_marker": true'
-find "$TMP/reports" -name '*.partial.*' -print -quit | grep -q . || fail 'partial copy not retained'
-find "$TMP/reports" -name 'recovered-*.json' -print -quit | grep -q . || fail 'orphan marker missing'
+[[ -n $(find "$TMP/reports" -name '*.partial.*' -print -quit) ]] || fail 'partial copy not retained'
+[[ -n $(find "$TMP/reports" -name 'recovered-*.json' -print -quit) ]] || fail 'orphan marker missing'
 printf 'keep service data\n' > "$TMP/reports/other.json"
 cp -a "$TMP/reports" "$TMP/reports-first"
 REPORT_DIR="$TMP/reports" recover_incomplete_reports
@@ -246,11 +255,13 @@ grep -Fxq 'keep service data' "$TMP/reports/other.json" || fail 'unrelated file 
 pass 'recovery is idempotent and retains other reports'
 
 # Public service helpers: stable JSON status and bounded USB wait.
-export ONECLOUD_STATUS_DIR="$TMP/status-d"
-export ONECLOUD_LOG_TO_FILE=0
 REPORT_DIR="$TMP/reports"
-write_status printer DETECTED 'quote="ok"'
-python3 - "$TMP/status-d/printer.json" <<'PY_STATUS'
+ONECLOUD_STATUS_DIR="$TMP/status-d" ONECLOUD_LOG_FILE="$TMP/alternate.log" \
+    LOG_FILE="$logs/printer.log" write_status printer DETECTED 'quote="ok"'
+[[ ! -e $TMP/status-d && ! -e $TMP/alternate.log ]] || fail 'obsolete output environment overrides were honored'
+assert_file_contains "$logs/printer.log" 'printer DETECTED'
+export ONECLOUD_LOG_TO_FILE=0
+python3 - "$state/status.d/printer.json" <<'PY_STATUS'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     doc=json.load(f)

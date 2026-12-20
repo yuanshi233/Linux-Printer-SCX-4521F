@@ -4,7 +4,7 @@
 
 **Project Goal**: Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully automated, unattended, LAN print and scan server.
 
-On-device evidence was recorded on 2026-12-05 at baseline `b3714c0`. Phase 0 is complete. Phases 1–3 have live deployment, native build, and IPP job evidence. See the [acceptance checklist](acceptance-checklist.md).
+The initial host survey was recorded at `b3714c0` on 2026-12-05. Later checks that day recorded printer USB identification (`04e8:3419`, completing Phase 0), deployment and printing. On-device scan evidence was recorded on 2026-12-07. See the [acceptance checklist](acceptance-checklist.md).
 
 **Architecture Confirmed** (Phase 0 on-device detection): armhf / ARMv7 (32-bit), NOT ARM64.
 
@@ -48,7 +48,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | Architecture | armhf / ARMv7 | Confirmed by on-device detection |
 | Print framework | CUPS | Native Debian package, low memory footprint |
 | Print driver | SpliX | Debian armhf package exercised on the SCX-4521F USB queue and native source build passed |
-| Alternative driver | foo2zjs | Independent fallback path |
+| Alternative driver | foo2zjs | Researched candidate; SCX-4521F compatibility unverified |
 | Scan framework | SANE | Native Debian package |
 | Scan backend | xerox_mfp (primary research) | Most actively discussed MFP backend in community |
 | Alternative backend | Samsung historical driver | Separate backup research path |
@@ -68,9 +68,7 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 
 ### foo2zjs
 
-- Independent alternative research path
-- GPL-2.0 license
-- Must confirm whether it supports the printer language used by SCX-4521F
+See the [foo2zjs research notes](drivers/foo2zjs.md) for licensing and the upstream model list. Confirm the printer language and a real print before treating it as a usable fallback.
 
 ### Uncertain Items
 
@@ -94,9 +92,9 @@ The OneCloud runs Armbian (Debian 12 Bookworm), connects to Samsung SCX-4521F MF
 | Level | What is verified | Status |
 |---|---|---|
 | 1 | USB detection (lsusb confirms 04e8:3419) | DETECTED (SCX-4x21 Series) |
-| 2 | SANE device enumeration (scanimage -L) | NOT_TESTED |
-| 3 | Actual scan (scanimage) | NOT_TESTED |
-| 4 | Local ADF scan (`scanimage`) | PASS, two validated pages |
+| 2 | SANE device enumeration (`scanimage -L`) | DETECTED after manual USB reset (`xerox_mfp`) |
+| 3 | Local flatbed scan (`scanimage`) | PASS with the isolated Debian SANE `1.3.1-3` build; Bookworm backend timed out |
+| 4 | Local ADF scan (`scanimage`) | PASS with the same isolated build; two validated pages |
 
 **Invariants**:
 - USB identification success ≠ scan success
@@ -176,7 +174,7 @@ Seven states, each explicitly defined:
 - USB identification ≠ scan success
 - CUPS startup ≠ client print success
 
-Each detection item records its state independently; states are NOT merged.
+Each detection item records its state independently; states are NOT merged. A Phase 0 summary uses a separate completion contract: the host survey is `COMPLETED` or `INCOMPLETE`, USB is `DETECTED` or `PENDING`, and the overall summary is `COMPLETED`, `COMPLETED_WITH_PENDING_ITEM`, or `INCOMPLETE`. The writer rejects inconsistent combinations; none implies a successful print or scan.
 
 ### Report Protection Mechanism
 
@@ -208,7 +206,7 @@ Each detection item records its state independently; states are NOT merged.
 
 ### Evidence Levels
 
-`IMPLEMENTED` records implementation status. `SYNTAX_CHECKED`, `OFFLINE_TESTED` and `SIMULATED_INSTALL` each record the tested revision, environment and result. Bash CI covers script checks, offline tests, the UID 0 configuration boundary and simulated lifecycle checks.
+`IMPLEMENTED` records implementation status. `SYNTAX_CHECKED`, `OFFLINE_TESTED` and `SIMULATED_INSTALL` each record the tested revision, environment and result. The Bash CI workflow defines script checks, offline tests, UID 0 configuration checks and simulated lifecycle checks. A hosted run is evidence only for its recorded revision; CodeQL is configured for GitHub Actions, not Bash.
 
 OneCloud functionality, SCX-4521F hardware, real client printing and real client scanning have separate acceptance criteria. See the [acceptance checklist](acceptance-checklist.md#evidence-levels) for definitions and status.
 
@@ -287,7 +285,7 @@ The native armhf build of SpliX `2.0.0+svn315-7` passed. Source obtained through
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
-| SpliX compilation | Build for the detected target | Debian source package | GCC, make | Phase 1 | Native build and `file` | ARM hard-float `rastertoqpdl` and `pstoqpdl` | Try foo2zjs |
+| SpliX compilation | Build for the detected target | Debian source package | GCC, make | Phase 1 | Native build and `file` | ARM hard-float `rastertoqpdl` and `pstoqpdl` | Evaluate foo2zjs separately before switching |
 | PPD configuration | CUPS queue | Debian SpliX package | PPD | Installed package | lpadmin | Queue created | Find alternative PPD |
 | USB identification | Confirm device | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 appears | Reconnect |
 | CUPS queue | Print queue | src/cups-setup.sh | lpadmin | USB + PPD | lpstat | Queue exists | Manual debug |
@@ -347,7 +345,7 @@ On-device evidence covers auto-start, unattended USB detection, and complete rep
 
 ### Phase 7: Final Delivery
 
-Candidate lifecycle checks use an isolated installation root. The existing OneCloud deployment remains available. The [changelog](../CHANGELOG.md) records changes and the acceptance checklist tracks open hardware and client outcomes.
+Candidate lifecycle checks use an isolated installation root. The [changelog](../CHANGELOG.md) records the released source revision; the acceptance checklist tracks open hardware and client checks. For a new release, record the exact tag and commit, verification runs, and any published artifacts and signatures. Keep existing tags unchanged.
 
 | Task | Purpose | Files | Technology | Prerequisites | Test Method | Acceptance | Failure Handling |
 |---|---|---|---|---|---|---|---|
@@ -433,8 +431,8 @@ Candidate lifecycle checks use an isolated installation root. The existing OneCl
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| SpliX upstream ceased maintenance | Medium | Record version, maintain fork capability, investigate foo2zjs |
-| SCX-4521F PPD not usable with the detected target/toolchain | High | Phase 2 compile test; fallback to foo2zjs |
+| SpliX upstream appears inactive | Medium | Record the version, retain the fork option, and track the researched but unverified foo2zjs candidate |
+| SCX-4521F PPD not usable with the detected target/toolchain | High | Phase 2 compile test; validate protocol compatibility and physical output before switching drivers |
 | SCX-4521F scan reliability across cold starts and network ADF remain open | High | Phase 4 investigation; fallback to Samsung historical driver |
 | Native AirSane client compatibility and cold start remain open | Medium | Phase 5 compile test; fallback to saned |
 | Insufficient memory for CUPS + SANE | Medium | Limit concurrency, disable unnecessary modules, monitor memory |

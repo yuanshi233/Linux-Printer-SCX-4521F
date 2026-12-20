@@ -55,7 +55,7 @@ pdfunite -- "$@" "$work_dir/merged.pdf" || {
     exit "$rc"
 }
 # pdfunite can exit successfully even when writing the trailer fails.
-if ! tail -c 7 -- "$work_dir/merged.pdf" | grep -Exq $'%%EOF\r?'; then
+if ! tail -c 7 -- "$work_dir/merged.pdf" | grep -Ex $'%%EOF\r?' >/dev/null; then
     printf 'STATUS=FAIL\nNOTE=Merged PDF is missing its end marker.\n' >&2
     exit 74
 fi

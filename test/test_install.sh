@@ -112,6 +112,27 @@ awk -F '\t' 'length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && $2 ~ /^[0-9]+$/ && $3 == 
 bash "$SERVICE_DIR/backup.sh" --verify "$backup_dir" >/dev/null || fail "fresh backup failed verification"
 pass "backup manifest and verification"
 
+# A failed package query can leave partial stdout, but must not publish it.
+mkdir -p "$TMP_ROOT/bin" "$TMP_ROOT/var/lib/dpkg"
+: > "$TMP_ROOT/var/lib/dpkg/status"
+cat > "$TMP_ROOT/bin/dpkg-query" <<'EOF'
+#!/usr/bin/env bash
+printf 'partial package output\n'
+exit 2
+EOF
+chmod +x "$TMP_ROOT/bin/dpkg-query"
+backup_status=0
+PATH="$TMP_ROOT/bin:$PATH" OCP_BACKUP_ROOT="$BACKUP_ROOT" \
+    bash "$SERVICE_DIR/backup.sh" --root "$TMP_ROOT" --label dpkg-failure --path etc/onecloud-printer \
+    > "$TMP_ROOT/backup.out" 2> "$TMP_ROOT/backup.err" || backup_status=$?
+[[ "$backup_status" == 1 ]] || fail "expected backup exit 1 after dpkg-query failure, got $backup_status"
+assert_contains "$TMP_ROOT/backup.err" 'dpkg-query failed'
+[[ ! -s "$TMP_ROOT/backup.out" ]] || fail 'failed backup emitted a result to stdout'
+[[ $(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -print) == "$backup_dir" ]] || fail 'failed backup left an incomplete or published directory'
+bash "$SERVICE_DIR/backup.sh" --verify "$backup_dir" >/dev/null || fail 'failed package query affected the complete backup'
+rm -- "$TMP_ROOT/var/lib/dpkg/status"
+pass 'dpkg-query failure is reported without publishing a partial backup'
+
 backup_file="$backup_dir/files/etc/onecloud-printer/config"
 printf 'tampered\n' > "$backup_file"
 if bash "$SERVICE_DIR/backup.sh" --verify "$backup_dir" >/dev/null 2>&1; then
@@ -270,8 +291,16 @@ pass 'custom config is imported into the canonical path; conflicting re-import i
 local_helper="$LIVE_ROOT/usr/local/lib/onecloud-printer/scan/local-hook.sh"
 printf 'operator file\n' > "$local_helper"
 
-# The root alias must select the same target as it does during installation.
-env -u OCP_ROOT -u OCP_BACKUP_ROOT ONECLOUD_ROOT="$LIVE_ROOT" OCP_SKIP_SYSTEMD=1 \
+# A missing root with a trailing newline must not select the installed target.
+if OCP_ROOT="$LIVE_ROOT"$'\n' ONECLOUD_ROOT="$LIVE_ROOT" OCP_SKIP_SYSTEMD=1 \
+    bash "$SERVICE_DIR/uninstall.sh" > "$TMP_ROOT/uninstall-root.log" 2>&1; then
+    fail 'uninstall accepted a missing target root'
+fi
+assert_contains "$TMP_ROOT/uninstall-root.log" 'target root not found:'
+assert_file "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service"
+
+# The root alias with a trailing slash must select the installed target.
+env -u OCP_ROOT -u OCP_BACKUP_ROOT ONECLOUD_ROOT="$LIVE_ROOT/" OCP_SKIP_SYSTEMD=1 \
     bash "$SERVICE_DIR/uninstall.sh" >/dev/null
 [[ ! -e "$LIVE_ROOT/etc/systemd/system/onecloud-printer.service" ]] || fail "project unit remained"
 [[ -f "$preserved_unit" ]] || fail "uninstall removed pre-existing system unit"

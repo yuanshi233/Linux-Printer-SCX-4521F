@@ -79,6 +79,11 @@ if lpstat -p "$QUEUE" >/dev/null 2>&1; then
     exit 0
 fi
 
-lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD"
+rc=0
+lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD" || rc=$?
+if (( rc != 0 )); then
+    printf 'STATUS=FAIL\nNOTE=lpadmin failed (exit %s); actual printing remains NOT_TESTED.\n' "$rc"
+    exit "$rc"
+fi
 printf 'STATUS=DETECTED\n'
 printf 'NOTE=Queue creation was attempted; actual printing remains NOT_TESTED.\n'

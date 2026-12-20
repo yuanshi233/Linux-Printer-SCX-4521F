@@ -4,7 +4,7 @@
 
 Armbian-based network print and scan server for Xunlei OneCloud, connecting Samsung SCX-4521F MFP via USB.
 
-On-device evidence was recorded on 2026-12-05 at baseline `b3714c0`. OneCloud identified `04e8:3419` (SCX-4x21 Series), completing Phase 0. See the [acceptance checklist](docs/acceptance-checklist.md).
+The initial host survey was recorded at `b3714c0` on 2026-12-05. Later checks that day recorded printer USB identification (`04e8:3419`, completing Phase 0), deployment and printing. On-device scan evidence was recorded on 2026-12-07. See the [acceptance checklist](docs/acceptance-checklist.md).
 
 ---
 
@@ -47,7 +47,7 @@ Connect Samsung SCX-4521F via USB to Armbian OneCloud and turn it into a fully a
 
 ## Evidence Levels
 
-Implementation, syntax checks, offline tests and simulated installation have separate evidence. On-device acceptance tracks OneCloud behavior, SCX-4521F hardware, client printing and client scanning independently. See the [acceptance checklist](docs/acceptance-checklist.md#evidence-levels) for scope and current evidence.
+Local checks and hosted CI results apply only to the revision or snapshot tested; neither replaces on-device acceptance. On-device acceptance tracks OneCloud behavior, SCX-4521F hardware, client printing and client scanning independently. See the [acceptance checklist](docs/acceptance-checklist.md#evidence-levels) for scope and current evidence.
 
 For iPhone and Android setup and testing, see [AirPrint and Mopria](docs/network-printing.md#iphone-airprint-and-android-mopria).
 
@@ -55,7 +55,7 @@ For iPhone and Android setup and testing, see [AirPrint and Mopria](docs/network
 
 The default configuration path is `/etc/onecloud-printer/onecloud-printer.conf`. At install time and runtime, the first nonempty override wins in this order: `OCP_CONFIG_FILE`, `ONECLOUD_CONFIG`, `ONECLOUD_CONFIG_FILE`. The first is the primary override and the other two are legacy aliases.
 
-An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors. Persistent diagnostics use `flock` from util-linux to serialize report recovery and publication.
+An external configuration supplied to the installer must exist. The installer validates and imports it into the deployment path and refuses to overwrite a different existing configuration. At runtime, you can explicitly override the read path. Reading an existing configuration requires Python 3. The secure reader opens and validates each path component using directory file descriptors. Persistent diagnostics use util-linux `flock` to serialize diagnostic report recovery and publication, including the status file. The lock does not cover uninstall or restore reports.
 
 Keep `LOG_DIR` at `/var/log/onecloud-printer` or a subdirectory. Set `REPORT_DIR`, `STATUS_FILE`, and `BACKUP_DIR` to paths below `/var/lib/onecloud-printer`. These limits apply to environment overrides as well. Existing path components must be free of symlinks and writable only by their trusted owner. If `STATUS_FILE` exists, it must be a regular file.
 
@@ -71,7 +71,7 @@ Keep `LOG_DIR` at `/var/log/onecloud-printer` or a subdirectory. Set `REPORT_DIR
 | Phase 3 | Network printing (IPP/Avahi/AirPrint/Mopria) | IPv4 IPP/DNS-SD verified. Windows independently received an mDNS PTR. Windows direct IPP job #2 and WSL Ubuntu direct IPP job #3 each produced one page, confirmed by the user. Windows system queue setup failed with `0x80070005`. AirPrint and Mopria server-side DNS-SD and IPP format checks passed. Phone discovery and paper output remain untested |
 | Phase 4 | Scan driver (SANE/xerox_mfp) | Flatbed and two-page ADF scans verified with isolated Debian SANE 1.3.1-3 source build |
 | Phase 5 | Network scanning (AirSane/saned) | AirSane deployed. Windows direct eSCL flatbed PNG and DNS-SD verified after reboot. Network ADF and native client apps pending |
-| Phase 6 | On-site automated acceptance | Automatic reports and retention across boots verified. Interrupted write and network isolation exercised |
+| Phase 6 | On-site automated acceptance | Automatic reports and retention across boots verified on-device. Interrupted-write recovery and offline USB detection were exercised in simulations |
 | Phase 7 | Final delivery | Deployment and recovery tooling tested. ADF output merged into a verified two-page PDF. Native client checks remain open |
 
 Full plan: [docs/PLAN.md](docs/PLAN.md).
@@ -93,6 +93,7 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 | [docs/drivers/airsane.md](docs/drivers/airsane.md) | AirSane network scan research |
 | [docs/drivers/foo2zjs.md](docs/drivers/foo2zjs.md) | foo2zjs alternative notes |
 | [SECURITY.md](SECURITY.md) | Security policy and vulnerability reporting |
+| [CHANGELOG.md](CHANGELOG.md) | Release history and source revision |
 | [docs/plan.txt](docs/plan.txt) | Original requirements document |
 | [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) | Third-party license notices |
 | [LICENSE](LICENSE) | MIT license |
@@ -101,9 +102,10 @@ Full plan: [docs/PLAN.md](docs/PLAN.md).
 
 - This project is designed for a trusted LAN only. Do not expose IPP (631), eSCL (8090), or the CUPS administration port to the public internet or untrusted network segments.
 - IPP printing on the LAN is unauthenticated by default; CUPS web administration requires HTTPS and administrator credentials.
-- AirSane listens only on eth0, uses a client allowlist, and has its web interface disabled.
+- The supplied AirSane unit binds to eth0, uses a client allowlist, and disables the web interface.
 - The saned template does not pre-authorize any client. Add an explicit client address and review the effective saned configuration before enabling the service.
 - mDNS/DNS-SD does not protect against spoofing on the same network segment; a discovered service is not an authenticated service.
+- Use trusted USB devices and restrict physical access to the OneCloud. VID/PID matching is not device authentication. See the [security policy](SECURITY.md#scope-notes).
 
 ## License
 

@@ -95,6 +95,7 @@ main() (
     [[ ${1:-} == --dry-run ]] && dry_run=1
     command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required for diagnostics\n' >&2; return 78; }
     load_config
+    select_log_file diagnose
     if (( dry_run == 0 )); then
         init_runtime_dirs || { printf 'Cannot create runtime directories\n' >&2; return 1; }
         command -v flock >/dev/null 2>&1 || { log_error 'flock is required for persistent diagnostics'; return 78; }
@@ -105,7 +106,7 @@ main() (
     fi
 
     local report_id created_at boot_id version work items complete
-    local overall host_survey printer_usb_status report_json status_json report_file
+    local overall host_survey printer_usb_status report_json status_fields report_file
     report_id=$(uuid_generate)
     created_at=$(timestamp_iso8601)
     boot_id=$(get_boot_id)
@@ -113,9 +114,10 @@ main() (
     work=$(mktemp -d "${TMPDIR:-/tmp}/onecloud-diagnose.XXXXXX")
     trap 'rm -rf -- "$work"' EXIT
 
-    local usb_root=${OCP_USB_SYSFS_ROOT:-${USB_SYSFS_ROOT:-/sys/bus/usb/devices}}
+    local usb_root
+    usb_root=$(usb_sysfs_root)
     printer_usb_status=PENDING
-    if OCP_USB_SYSFS_ROOT="$usb_root" usb_target_present 04e8 3419; then
+    if usb_target_present 04e8 3419; then
         printer_usb_status=DETECTED
     fi
 
@@ -138,11 +140,11 @@ main() (
         host_survey=INCOMPLETE
     fi
 
-    report_json=$(printf '{\n  "report_id": "%s",\n  "created_at": "%s",\n  "boot_id": "%s",\n  "software_version": "%s",\n  "complete": %s,\n  "overall_phase0_status": "%s",\n  "host_survey_status": "%s",\n  "printer_usb_status": "%s",\n  "safety": {\n    "AUTO_PRINT_TEST": %s,\n    "AUTO_SCAN_TEST": %s,\n    "AUTO_ADF_TEST": %s\n  },\n  "items": [%s]\n}' \
+    status_fields=$(phase0_status_fields "$overall" "$host_survey" "$printer_usb_status") || return 2
+    report_json=$(printf '{\n  "report_id": "%s",\n  "created_at": "%s",\n  "boot_id": "%s",\n  "software_version": "%s",\n  "complete": %s,\n  %s,\n  "safety": {\n    "AUTO_PRINT_TEST": %s,\n    "AUTO_SCAN_TEST": %s,\n    "AUTO_ADF_TEST": %s\n  },\n  "items": [%s]\n}' \
         "$(json_escape "$report_id")" "$(json_escape "$created_at")" \
         "$(json_escape "$boot_id")" "$(json_escape "$version")" \
-        "$complete" "$(json_escape "$overall")" "$(json_escape "$host_survey")" \
-        "$(json_escape "$printer_usb_status")" "$AUTO_PRINT_TEST" "$AUTO_SCAN_TEST" \
+        "$complete" "$status_fields" "$AUTO_PRINT_TEST" "$AUTO_SCAN_TEST" \
         "$AUTO_ADF_TEST" "$items")
 
     if (( dry_run )); then
@@ -161,11 +163,8 @@ main() (
         log_error "Report generation failed; previous complete report is preserved"
         return 1
     fi
-    status_json=$(printf '{\n  "report_id": "%s",\n  "generated_at": "%s",\n  "boot_id": "%s",\n  "software_version": "%s",\n  "overall_phase0_status": "%s",\n  "host_survey_status": "%s",\n  "printer_usb_status": "%s"\n}' \
-        "$(json_escape "$report_id")" "$(json_escape "$created_at")" "$(json_escape "$boot_id")" \
-        "$(json_escape "$version")" "$(json_escape "$overall")" \
-        "$(json_escape "$host_survey")" "$(json_escape "$printer_usb_status")")
-    if ! write_status_json "$status_json"; then
+    if ! write_phase0_status "$report_id" "$created_at" "$boot_id" "$version" \
+        "$overall" "$host_survey" "$printer_usb_status"; then
         log_error "Status write failed; report remains available"
         return 1
     fi

@@ -13,7 +13,11 @@ if ! wait_for_usb "$VID" "$PID"; then
     exit 1
 fi
 write_status "$COMPONENT" DETECTED "printer USB detected; CUPS readiness and client printing remain unverified"
-if command -v timeout >/dev/null 2>&1 && timeout --kill-after=2s 20s systemctl is-active --quiet cups; then
+if ! command -v timeout >/dev/null 2>&1 || ! command -v systemctl >/dev/null 2>&1; then
+    write_status "$COMPONENT" FAIL "printer USB detected but timeout or systemctl is unavailable; no CUPS probe or print performed"
+    exit 69
+fi
+if timeout --kill-after=2s 20s systemctl is-active --quiet cups; then
     write_status "$COMPONENT" DETECTED "USB detected and CUPS active; queue and client printing remain unverified"
     exit 0
 fi

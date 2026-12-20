@@ -163,6 +163,15 @@ cmp -s "$scan_status" "$TMP/scan.before" || fail 'diagnose overwrote scan status
 assert_diagnose DETECTED
 printf 'ok - linked USB and read-only CUPS/SANE probes report DETECTED\n'
 
+rm -- "$TMP/bin/timeout"
+cp "$TMP/probes" "$TMP/probes.before"
+run_service printer 69
+assert_component printer FAIL
+cmp -s "$TMP/probes" "$TMP/probes.before" || fail 'printer probed without timeout'
+grep -Fq 'timeout or systemctl is unavailable' "$printer_status" || fail 'missing dependency confused with CUPS failure'
+ln -s "$(command -v timeout)" "$TMP/bin/timeout"
+printf 'ok - missing timeout prevents CUPS probe and records a dependency failure\n'
+
 touch "$TMP/cups-inactive" "$TMP/sane-failed"
 run_service printer 1
 run_service scan 1
@@ -184,3 +193,27 @@ for path in sys.argv[1:]:
     assert 'configuration rejected' in status['detail'], status
 PY
 printf 'ok - invalid configuration records failure in both installed readiness services\n'
+
+# The AirSane reference unit is not deployed by this test; guard its LAN contract.
+python3 - "$ROOT/config/airsaned.service" <<'PY'
+import configparser
+import shlex
+import sys
+
+config = configparser.ConfigParser(interpolation=None)
+with open(sys.argv[1], encoding="utf-8") as unit:
+    # systemd permits repeated Environment= assignments. Keep strict parsing for the guarded directives.
+    config.read_string("".join(line for line in unit if not line.lstrip().startswith("Environment=")))
+service = config["Service"]
+assert service["User"] == service["Group"] == "saned"
+assert service["ExecStartPre"] == "/usr/bin/test -s /etc/airsane/onecloud/access.conf"
+flags = shlex.split(service["ExecStart"])[1:]
+for key, value in {
+    "interface": "eth0",
+    "web-interface": "false",
+    "access-file": "/etc/airsane/onecloud/access.conf",
+    "local-scanners-only": "true",
+}.items():
+    assert [flag for flag in flags if flag == f"--{key}" or flag.startswith(f"--{key}=")] == [f"--{key}={value}"]
+PY
+printf 'ok - AirSane reference unit retains LAN and allowlist safeguards\n'

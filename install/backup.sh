@@ -181,10 +181,7 @@ fi
     printf 'captured_at=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     printf 'package_manager=%s\n' "$PACKAGE_MANAGER"
     if [[ "$PACKAGE_MANAGER" == "dpkg" ]]; then
-        dpkg-query --admindir="$DPKG_DIR" -W -f='${binary:Package}\t${Version}\t${Status}\n' || {
-            printf 'dpkg-query failed\n'
-            exit 1
-        }
+        dpkg-query --admindir="$DPKG_DIR" -W -f='${binary:Package}\t${Version}\t${Status}\n' || die "dpkg-query failed"
     else
         printf 'package_state=NOT_AVAILABLE (target dpkg database or dpkg-query unavailable)\n'
     fi

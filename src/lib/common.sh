@@ -163,6 +163,7 @@ validate_writable_path() {
     esac
     case $key in
         LOG_DIR) allowed=/var/log/onecloud-printer ;;
+        LOG_FILE) allowed=/var/log/onecloud-printer; operation=writable-file ;;
         STATUS_FILE) operation=writable-file ;;
     esac
     allowed="$prefix$allowed"
@@ -286,7 +287,7 @@ load_config() {
 load_service_config() {
     local component=$1
     if load_config; then
-        LOG_FILE="$LOG_DIR/$component.log"
+        select_log_file "$component"
         return 0
     fi
     LOG_FILE=$(root_path "/var/log/onecloud-printer/$component.log")
@@ -296,11 +297,11 @@ load_service_config() {
 }
 
 write_status() {
-    local component=$1 state=$2 detail=${3-} status_dir file report_id created_at boot_id version
+    local component=$1 state=$2 detail=${3-} file report_id created_at boot_id version
     validate_state "$state" || return 2
-    status_dir=${ONECLOUD_STATUS_DIR:-$(root_path /var/lib/onecloud-printer/status.d)}
-    mkdir -p -- "$status_dir" 2>/dev/null || return 1
-    file="$status_dir/${component}.json"
+    case $component in printer|scan) ;; *) return 2 ;; esac
+    file=$(root_path "/var/lib/onecloud-printer/status.d/${component}.json")
+    validate_writable_path STATUS_FILE "$file" "$(onecloud_root)" || return 1
     report_id=$(uuid_generate)
     created_at=$(timestamp_iso8601)
     boot_id=$(get_boot_id)
@@ -312,26 +313,61 @@ write_status() {
         "$(json_escape "$component")" "$(json_escape "$state")" "$(json_escape "$detail")")"
 }
 
-log() {
-    local message=$*
-    [[ -n ${LOG_FILE:-} ]] || LOG_FILE=${LOG_DIR:-}/onecloud-printer.log
-    ONECLOUD_LOG_FILE="$LOG_FILE" log_message INFO "$message"
+select_log_file() {
+    LOG_FILE="$LOG_DIR/$1.log"
 }
 
-usb_target_present() {
-    local vid=${1:-04e8} pid=${2:-3419}
-    local root=${OCP_USB_SYSFS_ROOT:-${USB_SYSFS_ROOT:-/sys/bus/usb/devices}}
-    local vendor product vendor_id product_id
+log() {
+    log_message INFO "$*"
+}
+
+usb_sysfs_root() {
+    printf '%s\n' "${OCP_USB_SYSFS_ROOT:-${USB_SYSFS_ROOT:-/sys/bus/usb/devices}}"
+}
+
+# One matcher for the service checks and both operator tools. The services use
+# sysfs-only so the retry deadline does not depend on an external process.
+usb_target_probe() {
+    local vid=${1:-04e8} pid=${2:-3419} mode=${3-operator} root
+    local vendor product vendor_id product_id device found=1 source output line
+    root=$(usb_sysfs_root)
     for vendor in "$root"/*/idVendor; do
         product=${vendor%/*}/idProduct
         [[ -r $vendor && -r $product ]] || continue
-        vendor_id=$(<"$vendor")
-        product_id=$(<"$product")
-        if [[ ${vendor_id%$'\r'} == "${vid,,}" && ${product_id%$'\r'} == "${pid,,}" ]]; then
-            return 0
+        vendor_id=$(<"$vendor") || continue
+        product_id=$(<"$product") || continue
+        vendor_id=${vendor_id%$'\r'}
+        product_id=${product_id%$'\r'}
+        if [[ ${vendor_id,,} == "${vid,,}" && ${product_id,,} == "${pid,,}" ]]; then
+            [[ $mode != sysfs-only ]] || return 0
+            device=${vendor%/*}
+            printf 'sysfs\t%s\n' "${device##*/}"
+            found=0
         fi
     done
-    return 1
+    if (( found == 0 )); then return 0; fi
+    [[ $mode != sysfs-only ]] || return 1
+
+    if [[ -n ${USB_LSUSB_SNAPSHOT:-} && -r $USB_LSUSB_SNAPSHOT ]]; then
+        output=$(<"$USB_LSUSB_SNAPSHOT") || return 1
+        source=lsusb-snapshot
+    elif command -v lsusb >/dev/null 2>&1; then
+        output=$(lsusb 2>/dev/null) || return 1
+        source=lsusb
+    else
+        return 1
+    fi
+    while IFS= read -r line; do
+        if [[ ${line,,} =~ (^|[[:space:]])id[[:space:]]+${vid,,}:${pid,,}([[:space:]]|$) ]]; then
+            printf '%s\t%s\n' "$source" "$line"
+            found=0
+        fi
+    done <<< "$output"
+    return "$found"
+}
+
+usb_target_present() {
+    usb_target_probe "${1:-04e8}" "${2:-3419}" sysfs-only >/dev/null
 }
 
 wait_for_usb() {
@@ -432,8 +468,9 @@ get_software_version() {
 log_message() {
     local line target
     line="$(timestamp_iso8601) [$1] ${*:2}"
-    target=${ONECLOUD_LOG_FILE:-${LOG_FILE:-}}
-    if [[ ${ONECLOUD_LOG_TO_FILE:-1} == 1 && -n ${target:-} ]]; then
+    target=${LOG_FILE:-}
+    if [[ ${ONECLOUD_LOG_TO_FILE:-1} == 1 && -n $target ]] &&
+        validate_writable_path LOG_FILE "$target" "$(onecloud_root)"; then
         mkdir -p -- "$(dirname -- "$target")" 2>/dev/null || true
         printf '%s\n' "$line" >> "$target" 2>/dev/null || true
     fi
@@ -486,8 +523,23 @@ atomic_write_json() {
     fi
 }
 
-write_status_json() {
-    atomic_write_json "$STATUS_FILE" "$1"
+# Phase 0 summary states describe survey completion, not item test results.
+phase0_status_fields() {
+    case "$1:$2:$3" in
+        COMPLETED:COMPLETED:DETECTED | COMPLETED_WITH_PENDING_ITEM:COMPLETED:PENDING | \
+        INCOMPLETE:INCOMPLETE:PENDING | INCOMPLETE:INCOMPLETE:DETECTED) ;;
+        *) printf 'Invalid Phase 0 summary states: %s / %s / %s\n' "$1" "$2" "$3" >&2; return 2 ;;
+    esac
+    printf '"overall_phase0_status": "%s",\n  "host_survey_status": "%s",\n  "printer_usb_status": "%s"' "$1" "$2" "$3"
+}
+
+write_phase0_status() {
+    local report_id=$1 created_at=$2 boot_id=$3 version=$4 states
+    shift 4
+    states=$(phase0_status_fields "$@") || return 2
+    atomic_write_json "$STATUS_FILE" "$(printf '{"report_id":"%s","generated_at":"%s","boot_id":"%s","software_version":"%s",%s}' \
+        "$(json_escape "$report_id")" "$(json_escape "$created_at")" \
+        "$(json_escape "$boot_id")" "$(json_escape "$version")" "$states")"
 }
 
 report_is_complete() {
@@ -508,14 +560,15 @@ ONECLOUD_PY_COMPLETE
 }
 
 incomplete_json() {
-    local source_name=$1 report_id created_at boot_id version
+    local source_name=$1 report_id created_at boot_id version states
+    states=$(phase0_status_fields INCOMPLETE INCOMPLETE PENDING) || return 2
     report_id=$(uuid_generate)
     created_at=$(timestamp_iso8601)
     boot_id=$(get_boot_id)
     version=$(get_software_version)
-    printf '{\n  "report_id": "%s",\n  "created_at": "%s",\n  "boot_id": "%s",\n  "software_version": "%s",\n  "complete": false,\n  "overall_phase0_status": "INCOMPLETE",\n  "host_survey_status": "INCOMPLETE",\n  "printer_usb_status": "PENDING",\n  "incomplete_marker": true,\n  "recovered_from": "%s",\n  "items": []\n}' \
+    printf '{\n  "report_id": "%s",\n  "created_at": "%s",\n  "boot_id": "%s",\n  "software_version": "%s",\n  "complete": false,\n  %s,\n  "incomplete_marker": true,\n  "recovered_from": "%s",\n  "items": []\n}' \
         "$(json_escape "$report_id")" "$(json_escape "$created_at")" "$(json_escape "$boot_id")" \
-        "$(json_escape "$version")" "$(json_escape "$source_name")"
+        "$(json_escape "$version")" "$states" "$(json_escape "$source_name")"
 }
 
 # Preserve interrupted bytes as .partial, then replace the canonical file with

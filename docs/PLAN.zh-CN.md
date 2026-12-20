@@ -4,7 +4,7 @@
 
 **项目目标**：将 Samsung SCX-4521F 通过 USB 接入 Armbian 玩客云，改造成一台能够自动启动、无人值守、局域网打印、局域网扫描的完整网络多功能打印服务器。
 
-真机证据基线为 `b3714c0`（2026-12-05）。Phase 0 已完成。Phase 1–3 已取得真机部署、原生编译和 IPP 作业证据。详细结果见 [验收清单](acceptance-checklist.md)。
+2026-12-05 的 `b3714c0` 记录了主机初始调查。同日后续检查记录了打印机 USB 识别（`04e8:3419`，完成 Phase 0）、部署和打印。真机扫描证据记录于 2026-12-07。详细结果见 [验收清单](acceptance-checklist.md)。
 
 **架构确认**（Phase 0 真机检测）：armhf / ARMv7（32 位），非 ARM64。
 
@@ -48,7 +48,7 @@
 | 架构 | armhf / ARMv7 | Phase 0 真机检测确认 |
 | 打印框架 | CUPS | Debian 原生包，低内存占用 |
 | 打印驱动 | SpliX | Debian armhf 包已用于真实 SCX-4521F USB 队列，源码原生编译通过 |
-| 备选驱动 | foo2zjs | 独立备选路径 |
+| 备选驱动 | foo2zjs | 已作备选研究，尚未验证 SCX-4521F 兼容性 |
 | 扫描框架 | SANE | Debian 原生包 |
 | 扫描后端 | xerox_mfp（首选研究） | 社区讨论中较活跃的 MFP 后端 |
 | 备选后端 | Samsung 历史驱动 | 独立备选研究 |
@@ -68,9 +68,7 @@
 
 ### foo2zjs
 
-- 独立备选研究路径
-- GPL-2.0 许可
-- 需确认是否支持 SCX-4521F 所用打印机语言
+许可证和上游机型列表见 [foo2zjs 研究记录](drivers/foo2zjs.md)。确认打印机语言兼容并实际出纸后，才能将其作为可用备选。
 
 ### 不确定项
 
@@ -94,9 +92,9 @@
 | 级别 | 验证内容 | 状态 |
 |---|---|---|
 | 1 | USB 探测（lsusb 确认 04e8:3419） | DETECTED（SCX-4x21 Series） |
-| 2 | SANE 设备枚举（scanimage -L） | NOT_TESTED |
-| 3 | 实际扫描（scanimage） | NOT_TESTED |
-| 4 | 本地 ADF 扫描（`scanimage`） | PASS，两页图像通过校验 |
+| 2 | SANE 设备枚举（`scanimage -L`） | DETECTED，手动 USB 复位后由 `xerox_mfp` 枚举 |
+| 3 | 本地平板扫描（`scanimage`） | PASS，使用隔离构建的 Debian SANE `1.3.1-3`；Bookworm 后端超时 |
+| 4 | 本地 ADF 扫描（`scanimage`） | PASS，使用同一隔离构建；两页图像通过校验 |
 
 **不变量**：
 - USB 识别成功 ≠ 扫描成功
@@ -176,7 +174,7 @@
 - USB 识别 ≠ 扫描成功
 - CUPS 启动 ≠ 客户端打印成功
 
-每个检测项目独立记录状态，不合并。
+每个检测项目独立记录状态，不合并。Phase 0 汇总采用独立的完成状态：主机调查为 `COMPLETED` 或 `INCOMPLETE`，USB 为 `DETECTED` 或 `PENDING`，整体为 `COMPLETED`、`COMPLETED_WITH_PENDING_ITEM` 或 `INCOMPLETE`。写入时拒绝不一致的组合；这些状态都不表示打印或扫描成功。
 
 ### 报告保护机制
 
@@ -208,7 +206,7 @@
 
 ### 证据等级
 
-`IMPLEMENTED` 记录实现状态。`SYNTAX_CHECKED`、`OFFLINE_TESTED` 和 `SIMULATED_INSTALL` 各自记录所查版本、环境与结果。Bash CI 包含脚本检查、离线用例、UID 0 配置边界和模拟生命周期验证。
+`IMPLEMENTED` 记录实现状态。`SYNTAX_CHECKED`、`OFFLINE_TESTED` 和 `SIMULATED_INSTALL` 各自记录所查版本、环境与结果。Bash CI 工作流定义了脚本检查、离线用例、UID 0 配置检查和模拟生命周期验证。托管运行仅能证明所记录版本的结果；CodeQL 只分析 GitHub Actions，不分析 Bash。
 
 玩客云功能、SCX-4521F 硬件、真实客户端打印与扫描各自验收。证据定义与状态见 [验收清单](acceptance-checklist.md#evidence-levels)。
 
@@ -287,7 +285,7 @@ SpliX `2.0.0+svn315-7` 在 armhf 真机原生编译通过。源码经 Debian 签
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
-| SpliX 编译 | 按检测结果构建 | Debian 源码包 | GCC, make | Phase 1 | 原生编译及 `file` 检查 | 生成 ARM hard-float `rastertoqpdl` 和 `pstoqpdl` | 尝试 foo2zjs |
+| SpliX 编译 | 按检测结果构建 | Debian 源码包 | GCC, make | Phase 1 | 原生编译及 `file` 检查 | 生成 ARM hard-float `rastertoqpdl` 和 `pstoqpdl` | 切换前单独评估 foo2zjs |
 | PPD 配置 | CUPS 队列 | Debian SpliX 包 | PPD | 已安装包 | lpadmin | 队列创建成功 | 查找备选 PPD |
 | USB 识别 | 确认设备 | src/usb-detect.sh | lsusb, udev | Phase 1 | lsusb | 04e8:3419 出现 | 重新连接 |
 | CUPS 队列 | 打印队列 | src/cups-setup.sh | lpadmin | USB 识别 + PPD | lpstat | 队列存在 | 手动调试 |
@@ -347,7 +345,7 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 
 ### Phase 7：正式交付
 
-候选版本的生命周期检查使用隔离安装根。现有玩客云部署继续可用。[变更日志](../CHANGELOG.md)记录代码变更，验收清单跟踪待完成的真机和客户端项目。
+候选版本的生命周期检查使用隔离安装根。[变更日志](../CHANGELOG.md)记录发布对应的源码版本，验收清单跟踪待完成的真机和客户端检查。新发布应记录准确的 tag 和提交、验证记录，以及是否发布了制品和签名。保持既有 tag 不变。
 
 | 任务 | 目的 | 文件 | 技术 | 前置依赖 | 测试方法 | 验收标准 | 失败处理 |
 |---|---|---|---|---|---|---|---|
@@ -433,8 +431,8 @@ AirSane v0.4.16 在 armhf 上构建通过。已部署服务发布 `_uscan._tcp`�
 
 | 风险 | 严重程度 | 缓解措施 |
 |---|---|---|
-| SpliX 上游停止维护 | 中 | 记录版本、维护 fork 能力、调查 foo2zjs 备选 |
-| SCX-4521F 的 PPD 与检测到的目标/工具链不兼容 | 高 | Phase 2 编译测试；备选 foo2zjs |
+| SpliX 上游似已不活跃 | 中 | 记录版本，保留 fork 选项；foo2zjs 已调研但兼容性尚未验证 |
+| SCX-4521F 的 PPD 与检测到的目标/工具链不兼容 | 高 | Phase 2 编译测试；切换驱动前验证协议兼容及实际出纸 |
 | SCX-4521F 冷启动扫描稳定性及网络 ADF 尚待验收 | 高 | Phase 4 调查；备选 Samsung 历史驱动 |
 | AirSane 原生客户端兼容性和冷启动待验收 | 中 | Phase 5 编译测试；备选 saned |
 | 内存不足以运行 CUPS + SANE | 中 | 限制并发、关闭不必要模块、监控内存 |
